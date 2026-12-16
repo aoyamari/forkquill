@@ -1,0 +1,21 @@
+{
+  "name": "btc-rpgmaker",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "description": "Stream OpenUI Lang into native RPG Maker MV windows (spike).",
+  "scripts": {
+    "build": "node tools/build-core.mjs && node tools/gen-data.mjs && node tools/gen-assets.mjs && node tools/build-parser.mjs",
+    "serve": "node server/server.mjs",
+    "spike": "node tests/spike.mjs"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "@openuidev/lang-core": "1.3.0",
+    "esbuild": "0.28.2",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "playwright-core": "1.66.0"
+  }
+}

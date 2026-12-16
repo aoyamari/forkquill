@@ -7,3 +7,7 @@ notes/
 node_modules/
 cache/private/
 *.log
+vendor/
+.agents/
+.claude/
+cache/monid-ledger.json
