@@ -1,0 +1,165 @@
+# Forkquill
+
+**Forkquill brings OpenUI Lang to RPG Maker.** A model writes a branching visual-novel scene as
+OpenUI Lang. The scene streams straight into native RPG Maker MV windows: message window, choice
+window, pictures. Monid generates the backgrounds and character portraits. A story you play can
+be exported as ordinary RPG Maker MV events.
+
+- Renderer: the official `@openuidev/lang-core` streaming parser runs inside the MV runtime. Each
+  statement turns into a native window as soon as it parses.
+- Rule Zero: the model's answer is always an OpenUI Lang scene, never chat text. Every recorded
+  scene in this repo parses with no errors and no prose lines (`tests/unit.test.mjs`).
+- Art: Monid `minimax /v1/image_generation` (MiniMax image-01). The first portrait of a character
+  is passed back as `subject_reference`, so later portraits keep the same face.
+
+## OpenUI Lang → RPG Maker MV mapping
+
+| OpenUI Lang | In the game (live renderer) | In the MV export |
+|---|---|---|
+| `Scene(title, beats, background?)` (root) | Picture #1. It is requested as soon as the root line parses, shows a placeholder, then fades in | Show Picture (231) + comment |
+| `Narration(text)` | Window_Message pages | Show Text (101/401) |
+| `Speaker(name, line, portrait?)` | Window_Message with the name in colour 6, plus portrait as Picture #2 | Show Picture + Show Text |
+| `ChoiceMenu(prompt, choices)` | Prompt window + native command window. It opens when the **first Choice label parses**, stays dimmed with a "still writing..." row, and becomes active when the stream ends | Show Choices (102/402/404) |
+| `Choice(label, @ToAssistant(msg, {flag}))` | Variable 1 = choice index, variable 2 = depth, switch named `flag` ON, next scene streams | Control Variables (122) + Control Switches (121) + nested scene |
+| unknown component, e.g. `Poll(...)` | Red `[Not supported here: Poll]` line in reading order | skipped |
+
+While the model writes, a native "Writing the scene..." window shows the elapsed time. Narration
+pages advance on their own while the stream is live, so reading never blocks the stream. The
+player can still press OK at any time.
+
+## Streaming proof (real measurements)
+
+Measured on 2026-12-16 with `npm run measure`. That is 7 free OpenUI Gateway models × 3 runs, same
+premise. All 21 runs were valid OpenUI Lang, with 0 parse errors and 0 prose lines.
+
+| model (OpenUI Gateway, free) | TTFB ms (3 runs) | chunks/s | chars/chunk |
+|---|---|---|---|
+| google/gemini-3.1-flash-lite-free (**default**) | 803 / 680 / 751 | 10.1–12.3 | 90–91 |
+| google/gemini-3.6-flash-free (fallback 1) | 732 / 817 / 868 | 8.1–9.7 | 88–93 |
+| google/gemini-3.5-flash-free | 890 / 854 / 938 | 5.8–7.0 | 90–92 |
+| google/gemini-4-carbon-free | 4249 / 13849 / 3558 | 2.1–2.8 | 95–101 |
+| google/gemini-4-neon-free | 8313 / 9101 / 9552 | 4.6–7.7 | 83–99 |
+| google/gemini-4-hydrogen-free (last fallback) | 9780 / 15608 / 5084 | 6.1–7.1 | 87–99 |
+| google/gemini-3.1-pro-free | 11826 / 13095 / 12666 | 3.5–5.5 | 83–97 |
+
+No free model streams token by token: chunks arrive at about 90 characters each. With the same
+key, a plain-text prompt streamed at 24 chars/chunk, so the batching comes from the upstream model,
+not from OpenUI Lang. Forkquill is built for that. The choice window opens on the first parsed
+label, which is 112–480 ms **before** the stream ends in the recorded live runs. The
+recorded demo scenes ran at TTFB 611–1007 ms, 9–12 chunks, and 9.1–10.8 chunks/s.
+
+Provider chain (default, override with `FORKQUILL_CHAIN`): gemini-3.1-flash-lite-free →
+gemini-3.6-flash-free → DeepSeek (only if a key is configured) → gemini-4-hydrogen-free.
+Forkquill falls back automatically if a provider errors or sends no first token within 25 s. It
+never switches models in the middle of a scene.
+
+## Modes
+
+The status bar always says which mode is running:
+
+- **LIVE**: the local server streams from a real model and records every stream with its real chunk timing.
+- **RECORDED**: replays those real streams with the **original timing** and labels the model and
+  date. This is what the static site runs. It never pretends to be live.
+- **SIMULATED fixture**: hand-written scenes for tests only.
+
+## Writer mode
+
+The writer panel next to the game has a premise, the cast (name + look), "Prepare cast art", "Start
+story", the list of recorded branches, and "Export to RPG Maker MV". In live mode, branches that
+were already recorded replay. Only unexplored choices go to the model, so the story tree stays
+stable. The first recording of a branch is canonical.
+
+## Export to RPG Maker MV
+
+```
+npm run export          # demo story -> exports/<storyKey>/ (a complete MV project folder)
+```
+
+The export writes `data/CommonEvents.json` (the whole story tree: Show Text, Show Choices, Control
+Switches, Control Variables, Show Picture) and named switches in `System.json`. It also adds an
+autorun event on Map001 that calls the story, converts the art to PNG, and writes
+`Game.rpgproject` so the MV editor can open the folder. `tests/export.test.mjs` checks that the
+event list matches MV's command format. It then runs the export in **vanilla** RPG Maker MV, with
+no Forkquill plugin, in headless Chrome, plays it to the end, and checks the choices, variables
+and switches. The writer panel's export button downloads the same CommonEvents.json.
+
+## Monid usage and real cost
+
+- Tool: `minimax /v1/image_generation`, image-01, 3:4 portraits and 4:3 backgrounds. Price from
+  `/v1/inspect`: $0.0035 per image.
+- Real spend, read from the run responses (`cost.value`) in `cache/monid-ledger.json`: **22 runs,
+  $0.0735 in total**. That is 9 runs ($0.028) for the spike and 13 runs ($0.0455) to build the demo
+  story. One provider error (HTTP 502 inside a COMPLETED run) was not billed and was retried once
+  automatically. Wallet after the build: $0.9265.
+- Latency: 19.9–27.8 s per image. To hide it, Forkquill asks for the background the moment the root
+  line parses, shows a placeholder, and fades the art in. "Prepare cast art" generates portraits
+  before you play.
+- Cost controls: a hash cache (the same prompt is never paid twice), in-flight dedupe, and a spend
+  cap (`MONID_CAP_USD`, default 0.40) checked before every run.
+- Background removal: Monid's cheapest remover (topaz `/image/remove-background`) costs $0.10 per
+  image, more than the whole art budget per scene. Portraits are instead generated on a plain light
+  background, keyed locally, feathered, and given a vignette if the key fails.
+
+## Setup
+
+Requirements: Node 20+ and Chrome/Chromium (only for the tests).
+
+```
+npm install            # .npmrc sets ignore-scripts=true
+npm run build          # MV corescript (MIT) + CC0 data/art + parser bundle
+npm run serve          # http://127.0.0.1:4317 (live mode)
+```
+
+Keys are read from the environment or from `~/.config/btc-rpgmaker/*.env` (chmod 600, outside
+the repo). They never reach the browser.
+
+| file | variables |
+|---|---|
+| `openui.env` | `THESYS_API_KEY` (OpenUI Gateway, free models) |
+| `monid.env` | `MONID_API_KEY` |
+| `deepseek.env` (optional) | `DEEPSEEK_API_KEY`, optional `DEEPSEEK_BASE_URL` (default https://api.deepseek.com), `DEEPSEEK_MODEL` (default deepseek-chat) |
+
+Other settings: `FORKQUILL_CHAIN`, `FORKQUILL_TTFB_LIMIT_MS`, `MONID_CAP_USD`, `FORKQUILL_MONID=off`, `PORT`.
+
+Static site (recorded mode, no keys, no functions):
+
+```
+npm run build:static   # dist/ = game + recorded streams + cached art
+npm run serve:static   # check it at http://127.0.0.1:4319
+```
+
+`netlify.toml` publishes `dist/`. Generated art is not in git, so deploy the prebuilt folder
+(`netlify deploy --dir dist`).
+
+Tests:
+
+```
+npm test                         # unit + Monid cache + MV export (runs vanilla MV headless)
+node tests/e2e.mjs fixture       # renderer e2e (needs npm run serve; FORKQUILL_MONID=off for no spend)
+node tests/e2e.mjs live          # same with a real model
+node tests/e2e.mjs recorded      # replay with original timing
+```
+
+## Generated art and licensing
+
+- Monid Terms (https://monid.ai/legal/terms, last updated November 23, 2026). §3.1 lets the
+  customer use Results in its own products and make them available to end users while it has an
+  account. §7.1: Monid claims no ownership of Results. §7.2 and §17.1: Results may be stored only as
+  the provider's terms allow, and must be deleted when asked.
+- MiniMax Open Platform terms (https://platform.minimax.io/protocol/terms-of-service, effective
+  December 2, 2026): "you retain your ownership rights in Client input and generated content".
+  MiniMax may also use them to improve its services. General terms:
+  https://www.minimax.io/terms-of-service-v2.html.
+- Showing generated images on a public demo site is covered by Monid §3.1. Putting them in a
+  public repository is **not clearly covered**: the licence is tied to the account, and deletion
+  requests must be honoured. So generated images are **kept out of git** (`.gitignore`:
+  `game/img/pictures/fq_*`, `cache/originals/`). They exist only in local caches, `dist/` and
+  `exports/`. The repo holds only prompts, run metadata and recorded scene text.
+
+## Licenses
+
+Forkquill code: MIT. RPG Maker MV corescript: MIT (KADOKAWA / YOJI OJIMA). pixi.js and the other
+bundled libraries: MIT. `@openuidev/lang-core`: MIT. Noto Sans: SIL OFL 1.1 (full text in
+`licenses/NotoSans-OFL.txt` and `game/fonts/OFL.txt`). Window skin, system sheets and placeholders
+are original CC0 art from `tools/gen-assets.mjs`. No RPG Maker RTP art, music or data is included.
+See `licenses/README.md`.

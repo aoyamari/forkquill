@@ -1,4 +1,4 @@
-// Visual-novel component library for OpenUI Lang (spike subset).
+// Forkquill visual-novel component library for OpenUI Lang.
 // Shared by the browser bundle (parser) and the server (system prompt).
 import { createLibrary, defineComponent, action } from '@openuidev/lang-core';
 import { z } from 'zod';

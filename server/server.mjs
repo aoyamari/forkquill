@@ -90,7 +90,7 @@ async function streamLive(body, res, only) {
         ttfbMs: timing[0][0], totalMs: Date.now() - t0, fallbackFrom: failures, recordedAt: new Date().toISOString(),
       };
       // The first take of a branch is canonical (its children hang off its choice labels): never overwrite it.
-      if (existsSync(join(REC, `${bk}.json`))) { stats.scenes.push({ bk, provider: cfg.name, model: cfg.model, ttfbMs: rec.ttfbMs, totalMs: rec.totalMs, kept: 'existing' }); return; }
+      if (body.noRecord || existsSync(join(REC, `${bk}.json`))) { stats.scenes.push({ bk, provider: cfg.name, model: cfg.model, ttfbMs: rec.ttfbMs, totalMs: rec.totalMs, kept: 'existing' }); return; }
       writeJson(join(REC, `${bk}.json`), rec);
       const sp = join(CACHE, 'stories', `${sk}.json`);
       const story = readJson(sp, { storyKey: sk, premise: rec.premise, cast: rec.cast, branches: {} });

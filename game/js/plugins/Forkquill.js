@@ -171,6 +171,7 @@
     }
 
     var url = 'api/scene' + (this.mode === 'fixture' ? '?provider=fixture' : (query.get('provider') ? '?provider=' + encodeURIComponent(query.get('provider')) : ''));
+    if (query.get('fresh')) body.noRecord = true; // a fresh take is shown live but never replaces the story tree
     if (this.mode === 'fixture') { body.fixtureCharsPerSec = Number(query.get('cps') || 120); if (query.get('fixture') && !pick) body.fixture = query.get('fixture'); }
     fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: this.controller.signal })
       .then(function (res) {
