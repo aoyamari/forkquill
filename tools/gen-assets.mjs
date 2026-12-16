@@ -44,15 +44,10 @@ save('img/system/Window.png', ws);
 const blank = { Loading: [408, 48], IconSet: [512, 64], Balloon: [384, 720], Shadow1: [48, 48], Shadow2: [48, 48], Damage: [320, 160], States: [672, 96], Weapons1: [576, 384], Weapons2: [576, 384], Weapons3: [576, 384], ButtonSet: [480, 48] };
 for (const [n, [w, h]] of Object.entries(blank)) save(`img/system/${n}.png`, new Img(w, h));
 
-// Placeholder background (night gate) and placeholder portrait; replaced by Monid output when a key exists.
+// Neutral placeholder background (soft dusk gradient + vignette) shown until the generated art fades in.
 const bg = new Img(816, 624);
-bg.fill((x, y) => [10 + y / 12, 14 + y / 10, 40 + y / 6, 255]);
-bg.fill((x, y) => (y > 430 ? [20, 18, 30, 255] : null));
-bg.fill((x, y) => (((x * 7919 + y * 104729) % 997) === 0 && y < 400 ? [255, 255, 230, 200] : null));
-bg.fill((x, y) => ((x > 300 && x < 330) || (x > 486 && x < 516)) && y > 160 && y < 440 ? [60, 54, 70, 255] : null);
-bg.fill((x, y) => (y > 150 && y < 175 && x > 290 && x < 526 ? [72, 64, 84, 255] : null));
-bg.fill((x, y) => { const d = Math.hypot(x - 408, y - 220); return d < 60 ? [255, 190, 90, Math.max(0, 120 - d * 2)] : null; });
-save('img/pictures/placeholder_gate.png', bg);
+bg.fill((x, y) => { const v = 1 - Math.min(1, Math.hypot(x - 408, y - 300) / 620); return [Math.round(28 + 40 * v), Math.round(30 + 36 * v), Math.round(46 + 50 * v), 255]; });
+save('img/pictures/placeholder_bg.png', bg);
 
 const pt = new Img(320, 400);
 pt.fill((x, y) => { const d = Math.hypot(x - 160, y - 130); return d < 70 ? [214, 186, 160, 255] : null; });

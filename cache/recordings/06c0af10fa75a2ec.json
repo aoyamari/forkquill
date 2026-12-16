@@ -1,0 +1,71 @@
+{
+  "branchKey": "06c0af10fa75a2ec",
+  "storyKey": "b26dd51ab06a6627",
+  "premise": "On the last night ferry across a frozen lake, the ferrywoman agrees to carry one passenger who will not say where he is going. Halfway across, the ice starts to sing.",
+  "cast": [
+    {
+      "name": "Isolde",
+      "look": "weathered ferrywoman in her fifties, grey braid, heavy wool coat, lantern in hand"
+    },
+    {
+      "name": "Bram",
+      "look": "young man with a frost-bitten scarf, dark hair, nervous eyes, holding a sealed letter"
+    }
+  ],
+  "path": [],
+  "provider": "openui",
+  "model": "google/gemini-3.1-flash-lite-free",
+  "exampleIndex": 0,
+  "user": "Premise: On the last night ferry across a frozen lake, the ferrywoman agrees to carry one passenger who will not say where he is going. Halfway across, the ice starts to sing.\nCast:\n- Isolde: weathered ferrywoman in her fifties, grey braid, heavy wool coat, lantern in hand\n- Bram: young man with a frost-bitten scarf, dark hair, nervous eyes, holding a sealed letter\nWrite the opening scene.",
+  "text": "root = Scene(\"The Frozen Crossing\", [n1, s1, n2, s2, menu], \"a dark, vast expanse of fractured ice under a pale moon\")\nn1 = Narration(\"The ice beneath the ferry groans, a sound like a cathedral pipe organ straining under immense pressure.\")\ns1 = Speaker(\"Isolde\", \"The lake is waking up, traveler. It doesn't like being crossed this late.\", \"a weathered ferrywoman in her fifties, grey braid, heavy wool coat, lantern in hand\")\nn2 = Narration(\"Bram grips the railing, the sealed letter in his pocket crinkling sharply in the sudden, eerie silence.\")\ns2 = Speaker(\"Bram\", \"Just keep moving, Isolde. Please. The ice... it sounds like it's calling someone.\", \"a young man with a frost-bitten scarf, dark hair, nervous eyes\")\nmenu = ChoiceMenu(\"The ice beneath the hull begins to hum a dissonant, rhythmic melody.\", [c1, c2])\nc1 = Choice(\"Demand to see the letter\", @ToAssistant(\"I demand to see the letter Bram is holding.\", {flag: \"Suspicious\"}))\nc2 = Choice(\"Ask why the ice is singing\", @ToAssistant(\"I ask Bram why he thinks the ice is singing.\", {flag: \"Curious\"}))",
+  "timing": [
+    [
+      849,
+      47
+    ],
+    [
+      939,
+      91
+    ],
+    [
+      1077,
+      125
+    ],
+    [
+      1211,
+      128
+    ],
+    [
+      1299,
+      108
+    ],
+    [
+      1402,
+      89
+    ],
+    [
+      1463,
+      87
+    ],
+    [
+      1527,
+      104
+    ],
+    [
+      1646,
+      98
+    ],
+    [
+      1728,
+      88
+    ],
+    [
+      1788,
+      102
+    ]
+  ],
+  "ttfbMs": 849,
+  "totalMs": 1908,
+  "fallbackFrom": [],
+  "recordedAt": "2026-12-16T18:40:01.330Z"
+}

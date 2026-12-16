@@ -1,0 +1,65 @@
+{
+  "branchKey": "f30f6af78a115771",
+  "storyKey": "b26dd51ab06a6627",
+  "premise": "On the last night ferry across a frozen lake, the ferrywoman agrees to carry one passenger who will not say where he is going. Halfway across, the ice starts to sing.",
+  "cast": [
+    {
+      "name": "Isolde",
+      "look": "weathered ferrywoman in her fifties, grey braid, heavy wool coat, lantern in hand"
+    },
+    {
+      "name": "Bram",
+      "look": "young man with a frost-bitten scarf, dark hair, nervous eyes, holding a sealed letter"
+    }
+  ],
+  "path": [
+    "Demand to see the letter"
+  ],
+  "provider": "openui",
+  "model": "google/gemini-3.1-flash-lite-free",
+  "exampleIndex": 0,
+  "user": "Premise: On the last night ferry across a frozen lake, the ferrywoman agrees to carry one passenger who will not say where he is going. Halfway across, the ice starts to sing.\nCast:\n- Isolde: weathered ferrywoman in her fifties, grey braid, heavy wool coat, lantern in hand\n- Bram: young man with a frost-bitten scarf, dark hair, nervous eyes, holding a sealed letter\nStory so far:\n1. \"The Frozen Crossing\" with Isolde (a weathered ferrywoman in her fifties, grey braid, heavy wool coat, lantern in hand); Bram (a young man with a frost-bitten scarf, dark hair, nervous eyes). The ice beneath the ferry groans, a sound like a cathedral pipe organ straining under immense pressure. Isolde: \"The lake is waking up, traveler.\" Bram grips the railing, the sealed letter in his pocket crinkling sharply in the sudden, eerie silence. Player chose: Demand to see the letter.\nThe player just chose: \"I demand to see the letter Bram is holding.\" {\"flag\":\"Suspicious\"}\nWrite the next scene.",
+  "text": "root = Scene(\"The Frozen Crossing\", [s1, n1, menu], \"a dark ferry deck illuminated by a flickering lantern, surrounding black ice cracked like spiderwebs\")\ns1 = Speaker(\"Isolde\", \"That letter has been burning a hole in your coat since we left the docks, boy. Show it to me, or I stop this vessel now.\", \"weathered ferrywoman with a grey braid and a sharp, expectant gaze\")\nn1 = Narration(\"Bram flinches, pulling the sealed letter closer to his chest. The ice beneath us emits a long, melodic vibration that rattles my very teeth.\")\nmenu = ChoiceMenu(\"Bram stares at the black water, his hands trembling.\", [c1, c2])\nc1 = Choice(\"Grab for the letter\", @ToAssistant(\"I lunge forward to snatch the letter from Bram's grip.\", {flag: \"Aggressive\"}))\nc2 = Choice(\"Wait for him to speak\", @ToAssistant(\"I hold my ground and wait for him to explain himself.\", {flag: \"Patient\"}))",
+  "timing": [
+    [
+      662,
+      54
+    ],
+    [
+      775,
+      130
+    ],
+    [
+      915,
+      99
+    ],
+    [
+      1012,
+      98
+    ],
+    [
+      1113,
+      133
+    ],
+    [
+      1217,
+      101
+    ],
+    [
+      1302,
+      96
+    ],
+    [
+      1377,
+      86
+    ],
+    [
+      1442,
+      74
+    ]
+  ],
+  "ttfbMs": 662,
+  "totalMs": 1507,
+  "fallbackFrom": [],
+  "recordedAt": "2026-12-16T18:40:11.813Z"
+}

@@ -1,0 +1,108 @@
+// Headless end-to-end run of the Forkquill renderer in the real MV runtime.
+// Checks: "Writing the scene" indicator during TTFB, choice window opens while the stream is live,
+// narration auto-advances while streaming, a pick round-trips (variables + switch + next scene).
+// Usage: node tests/e2e.mjs <mode: fixture|live|recorded> [baseUrl] [outDir] [prefix] [extraQuery]
+import { createRequire } from 'node:module';
+import { mkdirSync, writeFileSync } from 'node:fs';
+const require = createRequire(import.meta.url);
+const { chromium } = require('playwright-core');
+const CHROME = process.env.CHROME_PATH || '/usr/bin/google-chrome';
+
+const mode = process.argv[2] || 'fixture';
+const base = process.argv[3] || 'http://127.0.0.1:4317';
+const out = process.argv[4] || new URL('../notes/screens/', import.meta.url).pathname;
+const prefix = process.argv[5] || `${mode}-`;
+const extra = process.argv[6] || '';
+const LIMIT = mode === 'fixture' ? 40000 : 120000;
+mkdirSync(out, { recursive: true });
+
+const browser = await chromium.launch({ executablePath: CHROME, args: ['--no-sandbox'] });
+const page = await browser.newPage({ viewport: { width: 1120, height: 640 }, deviceScaleFactor: 1, acceptDownloads: true });
+const errors = [];
+page.on('pageerror', (e) => errors.push(String(e)));
+page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+page.on('response', (r) => { if (r.status() >= 400) errors.push(`HTTP ${r.status()} ${new URL(r.url()).pathname}`); });
+
+const ok = async () => { await page.keyboard.down('Enter'); await page.waitForTimeout(60); await page.keyboard.up('Enter'); };
+const state = () => page.evaluate(() => {
+  const d = window.$fq, s = SceneManager._scene, mw = s && s._messageWindow, w = s && s._fq;
+  return d && {
+    streaming: d.streaming, done: d.done, chars: d.text.length, chunks: d.chunks, depth: d.depth, labels: d.labels.slice(), source: d.source, sourceLabel: d.sourceLabel,
+    queue: d.queue.length, busy: $gameMessage.isBusy(), pause: !!(mw && mw.pause),
+    menuOpen: !!(w && w.choices.isOpen()), menuActive: !!(w && w.choices.active), menuRows: w ? w.choices.maxItems() : 0,
+    writingOpen: !!(w && w.writing.isOpen()), var1: $gameVariables.value(1), var2: $gameVariables.value(2),
+    switchNames: $dataSystem.switches.slice(1, 8), switches: [1, 2, 3, 4, 5, 6, 7].map((i) => $gameSwitches.value(i)),
+    pictures: [1, 2].map((i) => $gameScreen.picture(i) && $gameScreen.picture(i).name()),
+  };
+});
+const shot = (n) => page.screenshot({ path: `${out}/${prefix}${n}.png` });
+const report = { mode, branches: [], shots: [] };
+
+const q = mode === 'fixture' ? `mode=fixture&cps=90${extra ? '&' + extra : ''}` : `mode=${mode}${extra ? '&' + extra : ''}`;
+await page.goto(`${base}/?${q}`);
+await page.waitForFunction(() => window.$fq && window.$fq.log.length > 0, null, { timeout: 20000 });
+let ttfbShot = false;
+
+// A patient reader: never presses OK while the model is still writing (auto-advance must carry the pages),
+// presses OK for pages left after the stream ended, picks only once the menu is active.
+async function playBranch(label) {
+  const t0 = Date.now();
+  let s, midShot = false, pageShots = 0;
+  while (Date.now() - t0 < LIMIT) {
+    s = await state();
+    if (s.writingOpen && !ttfbShot) { ttfbShot = true; await shot(`${label}-writing-indicator`); }
+    if (s.menuOpen && s.streaming && !midShot) { midShot = true; await shot(`${label}-choices-while-streaming`); }
+    if (s.pause && pageShots < 2) { pageShots++; await shot(`${label}-page${pageShots}`); }
+    if (s.menuActive && s.done) break;
+    if (s.pause && !s.streaming) await ok();
+    await page.waitForTimeout(40);
+  }
+  await page.waitForTimeout(400);
+  await shot(`${label}-choices-final`);
+  return s;
+}
+
+const b1 = await playBranch('b1');
+report.branches.push({ label: 'b1', final: b1 });
+const pickIndex = Number(process.env.PICK || 0);
+for (let i = 0; i < pickIndex; i++) { await page.keyboard.press('ArrowDown'); await page.waitForTimeout(80); }
+await ok();
+await page.waitForFunction(() => window.$fq.depth === 1, null, { timeout: 5000 });
+const afterPick = await state();
+report.afterPick = afterPick;
+const b2 = await playBranch('b2');
+report.branches.push({ label: 'b2', final: b2 });
+
+// wait for assets requested in this session
+await page.waitForFunction(() => { const d = window.$fq; const asked = Object.keys(d.assets).length; const got = d.log.filter((e) => e.type === 'asset' || e.type === 'asset-error').length; return got >= asked; }, null, { timeout: 150000 }).catch(() => {});
+await page.waitForTimeout(1500);
+await shot('b2-art');
+report.log = await page.evaluate(() => window.$fq.log);
+report.errors = errors;
+
+// Derived checks (all from the event log, i.e. what really happened in the run)
+const L = report.log;
+const first = (t, d) => L.find((e) => e.type === t && (d === undefined || e.depth === d));
+const checks = {
+  writingIndicatorBeforeFirstChunk: [0, 1].every((d) => { const w = first('writing-indicator', d), c = first('first-chunk', d); return w && c && w.t <= c.t; }),
+  menuOpenedWhileStreaming: L.some((e) => e.type === 'menu-open' && e.live),
+  menuOpenBeforeStreamEnd: [0, 1].map((d) => { const m = first('menu-open', d), e = first('stream-end', d); return m && e ? e.t - m.t : null; }),
+  autoAdvances: L.filter((e) => e.type === 'auto-advance').length,
+  pickRoundTrip: afterPick.var1 === pickIndex + 1 && afterPick.var2 === 1,
+  pickedFlag: L.find((e) => e.type === 'pick'),
+  unknownComponents: L.filter((e) => e.type === 'unknown-component').map((e) => e.component),
+  ttfbMs: [0, 1].map((d) => { const r = first('request', d), c = first('first-chunk', d); return r && c ? c.t - r.t : null; }),
+  streamMs: [0, 1].map((d) => { const c = first('first-chunk', d), e = first('stream-end', d); return c && e ? e.t - c.t : null; }),
+  chunks: [0, 1].map((d) => { const e = first('stream-end', d); return e ? e.chunks : null; }),
+  assets: L.filter((e) => e.type === 'asset').map((e) => [e.kind, e.source, e.ms, e.ref ? 'ref' : '']),
+  backgroundShown: L.some((e) => e.type === 'background-shown' && e.source !== 'placeholder'),
+  source: [b1.sourceLabel, b2.sourceLabel],
+  errors,
+};
+report.checks = checks;
+writeFileSync(`${out}/${prefix}report.json`, JSON.stringify(report, null, 1));
+console.log(JSON.stringify(checks, null, 1));
+await browser.close();
+const pass = checks.writingIndicatorBeforeFirstChunk && checks.menuOpenedWhileStreaming && checks.pickRoundTrip && errors.length === 0;
+console.log(pass ? 'E2E PASS' : 'E2E FAIL');
+process.exit(pass ? 0 : 1);

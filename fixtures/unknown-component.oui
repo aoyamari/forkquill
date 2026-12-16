@@ -1,0 +1,7 @@
+root = Scene("Market Square", [n1, poll1, s1, menu], "busy market square at noon, colourful stalls")
+n1 = Narration("The square is loud with traders.")
+poll1 = Poll("Which stall?", ["Fruit", "Fish"])
+s1 = Speaker("Trader", "Fresh today, I promise.")
+menu = ChoiceMenu("What now?", [c1, c2])
+c1 = Choice("Buy an apple", @ToAssistant("Buy an apple", {flag: "Bought"}))
+c2 = Choice("Walk on", @ToAssistant("Walk on"))

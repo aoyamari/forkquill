@@ -11,3 +11,8 @@ vendor/
 .agents/
 .claude/
 cache/monid-ledger.json
+# Generated art stays out of git (Monid/MiniMax output licence: see README "Licenses")
+cache/originals/
+game/img/pictures/fq_*
+game/img/pictures/gen_*
+dist/

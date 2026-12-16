@@ -10,20 +10,21 @@ const TERMINAL = ['COMPLETED', 'FAILED', 'BLOCKED', 'STOPPED', 'TIMED_OUT'];
 // Input for minimax /v1/image_generation, matched to the real inspect schema (cache/monid/inspect-*.json):
 // required {model, prompt<=1500}; aspect_ratio enum; response_format url|base64 (url expires in 24h,
 // base64 does not, so we use base64); n 1..9 drives the per-result charge; additionalProperties: false.
-// subject_reference/image-01-live is not used: the same character prompt already hits the hash cache,
-// so a character keeps one portrait for the whole story.
+// subject_reference [{type: "character", image_file: <data URL>}] keeps a character's face across scenes
+// (same $0.0035 per result per inspect: "independent of mode or model").
 export const IMAGE_TOOL = { provider: 'minimax', endpoint: '/v1/image_generation', estimateUsd: 0.0035 };
-export function imageInput(kind, prompt) {
-  const style = kind === 'portrait'
-    ? 'visual novel character bust portrait, upper body, facing viewer, soft painterly anime style, plain dark background'
-    : 'visual novel background, wide establishing shot, no people, soft painterly style';
-  return {
+export const PORTRAIT_STYLE = 'visual novel character portrait, upper body, centered, facing the viewer, soft painterly anime style, plain flat light grey studio background, no props, no text';
+export const BACKGROUND_STYLE = 'visual novel background art, wide establishing shot, no people, no text, soft painterly style';
+export function imageInput(kind, prompt, { referenceDataUrl } = {}) {
+  const input = {
     model: 'image-01',
-    prompt: `${String(prompt).slice(0, 1200)}. ${style}`,
+    prompt: `${String(prompt).slice(0, 1200)}. ${kind === 'portrait' ? PORTRAIT_STYLE : BACKGROUND_STYLE}`,
     aspect_ratio: kind === 'portrait' ? '3:4' : '4:3',
     response_format: 'base64',
     n: 1,
   };
+  if (kind === 'portrait' && referenceDataUrl) input.subject_reference = [{ type: 'character', image_file: referenceDataUrl }];
+  return input;
 }
 
 export const hashOf =(obj) => createHash('sha256').update(JSON.stringify(obj)).digest('hex').slice(0, 16);
@@ -71,6 +72,17 @@ export class Monid {
     l.spentUsd = Number((l.spentUsd + (entry.costUsd ?? 0)).toFixed(6));
     mkdirSync(dirname(this.ledgerPath), { recursive: true });
     writeFileSync(this.ledgerPath, JSON.stringify(l, null, 2));
+  }
+
+  /** run() and, if the upstream provider failed (HTTP >= 400 inside the run), retry once. Cap is re-checked. */
+  async runWithRetry(provider, endpoint, input, opts = {}) {
+    try {
+      return await this.run(provider, endpoint, input, opts);
+    } catch (e) {
+      if (!e.providerStatus) throw e;
+      this.log(`provider error ${e.providerStatus}, retrying once`);
+      return await this.run(provider, endpoint, input, opts);
+    }
   }
 
   /** run() with spend-cap guard and async polling. estimateUsd is required to enforce the cap. */
