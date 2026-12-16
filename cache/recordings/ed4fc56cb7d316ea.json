@@ -1,0 +1,66 @@
+{
+  "branchKey": "ed4fc56cb7d316ea",
+  "storyKey": "b26dd51ab06a6627",
+  "premise": "On the last night ferry across a frozen lake, the ferrywoman agrees to carry one passenger who will not say where he is going. Halfway across, the ice starts to sing.",
+  "cast": [
+    {
+      "name": "Isolde",
+      "look": "weathered ferrywoman in her fifties, grey braid, heavy wool coat, lantern in hand"
+    },
+    {
+      "name": "Bram",
+      "look": "young man with a frost-bitten scarf, dark hair, nervous eyes, holding a sealed letter"
+    }
+  ],
+  "path": [
+    "Demand to see the letter",
+    "Grab for the letter"
+  ],
+  "provider": "openui",
+  "model": "google/gemini-3.1-flash-lite-free",
+  "exampleIndex": 0,
+  "user": "Premise: On the last night ferry across a frozen lake, the ferrywoman agrees to carry one passenger who will not say where he is going. Halfway across, the ice starts to sing.\nCast:\n- Isolde: weathered ferrywoman in her fifties, grey braid, heavy wool coat, lantern in hand\n- Bram: young man with a frost-bitten scarf, dark hair, nervous eyes, holding a sealed letter\nStory so far:\n1. \"The Frozen Crossing\" with Isolde (a weathered ferrywoman in her fifties, grey braid, heavy wool coat, lantern in hand); Bram (a young man with a frost-bitten scarf, dark hair, nervous eyes). The ice beneath the ferry groans, a sound like a cathedral pipe organ straining under immense pressure. Isolde: \"The lake is waking up, traveler.\" Bram grips the railing, the sealed letter in his pocket crinkling sharply in the sudden, eerie silence. Player chose: Demand to see the letter.\n2. \"The Frozen Crossing\" with Isolde (weathered ferrywoman with a grey braid and a sharp, expectant gaze). Isolde: \"That letter has been burning a hole in your coat since we left the docks, boy.\" Bram flinches, pulling the sealed letter closer to his chest. Player chose: Grab for the letter.\nThe player just chose: \"I lunge forward to snatch the letter from Bram's grip.\" {\"flag\":\"Aggressive\"}\nWrite the next scene.",
+  "text": "root = Scene(\"The Frozen Crossing\", [s1, n1, menu], \"the ferry deck, ice shards glowing under the lanterns, dark freezing water swirling beneath the hull\")\ns1 = Speaker(\"Isolde\", \"Back off! You'll tip us both into the deep if you start brawling on this ice.\", \"weathered ferrywoman with a grey braid and a sharp, expectant gaze\")\nn1 = Narration(\"Bram stumbles back, his boot catching on a frozen coil of rope. The letter slips from his coat and slides across the slick, singing deck toward the railing.\")\nmenu = ChoiceMenu(\"The letter is sliding toward the freezing water.\", [c1, c2])\nc1 = Choice(\"Dive to save the letter\", @ToAssistant(\"I dive onto the deck to catch the letter before it slides off.\", {\"flag\": \"Greedy\"}))\nc2 = Choice(\"Stabilize the ferry\", @ToAssistant(\"I ignore the letter and grab the railing to steady the boat.\", {\"flag\": \"Cautious\"}))",
+  "timing": [
+    [
+      611,
+      56
+    ],
+    [
+      790,
+      128
+    ],
+    [
+      975,
+      104
+    ],
+    [
+      1055,
+      86
+    ],
+    [
+      1211,
+      127
+    ],
+    [
+      1282,
+      101
+    ],
+    [
+      1363,
+      103
+    ],
+    [
+      1441,
+      76
+    ],
+    [
+      1490,
+      77
+    ]
+  ],
+  "ttfbMs": 611,
+  "totalMs": 1562,
+  "fallbackFrom": [],
+  "recordedAt": "2026-12-16T18:48:37.338Z"
+}

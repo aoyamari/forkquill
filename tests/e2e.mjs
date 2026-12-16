@@ -64,19 +64,22 @@ async function playBranch(label) {
 
 const b1 = await playBranch('b1');
 report.branches.push({ label: 'b1', final: b1 });
-const pickIndex = Number(process.env.PICK || 0);
-for (let i = 0; i < pickIndex; i++) { await page.keyboard.press('ArrowDown'); await page.waitForTimeout(80); }
-await ok();
-await page.waitForFunction(() => window.$fq.depth === 1, null, { timeout: 5000 });
-const afterPick = await state();
-report.afterPick = afterPick;
-const b2 = await playBranch('b2');
-report.branches.push({ label: 'b2', final: b2 });
-
+const picks = String(process.env.PICKS || process.env.PICK || '0').split(',').map(Number);
+const pickIndex = picks[0];
+for (let n = 0; n < picks.length; n++) {
+  for (let i = 0; i < picks[n]; i++) { await page.keyboard.press('ArrowDown'); await page.waitForTimeout(80); }
+  await ok();
+  await page.waitForFunction((d) => window.$fq.depth === d, n + 1, { timeout: 5000 });
+  if (n === 0) report.afterPick = await state();
+  const b = await playBranch(`b${n + 2}`);
+  report.branches.push({ label: `b${n + 2}`, final: b });
+}
+const afterPick = report.afterPick;
+const b2 = report.branches[1].final;
 // wait for assets requested in this session
 await page.waitForFunction(() => { const d = window.$fq; const asked = Object.keys(d.assets).length; const got = d.log.filter((e) => e.type === 'asset' || e.type === 'asset-error').length; return got >= asked; }, null, { timeout: 150000 }).catch(() => {});
 await page.waitForTimeout(1500);
-await shot('b2-art');
+await shot('final-art');
 report.log = await page.evaluate(() => window.$fq.log);
 report.errors = errors;
 

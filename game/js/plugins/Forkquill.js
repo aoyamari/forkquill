@@ -152,10 +152,13 @@
     this.branchKey = key;
     this.mark('request', { pick: pick ? pick.label : null, branchKey: key, mode: this.mode });
 
-    if (this.mode === 'recorded') {
+    // Writer mode keeps the story stable: branches already recorded replay (with their real timing),
+    // only unexplored branches stream live. ?fresh=1 streams everything live (the first take stays canonical).
+    var replay = this.mode === 'recorded' || (this.mode === 'live' && this.recordedKeys && this.recordedKeys.has(key) && !query.get('fresh'));
+    if (replay) {
       getJSON('forkquill/recordings/' + key + '.json').then(function (rec) {
         self.source = 'recorded:' + rec.provider + ':' + rec.model;
-        self.sourceLabel = 'RECORDED real stream · ' + rec.model + ' · ' + String(rec.recordedAt).slice(0, 10) + ' · original timing';
+        self.sourceLabel = (self.mode === 'live' ? 'RECORDED (saved branch) · ' : 'RECORDED real stream · ') + rec.model + ' · ' + String(rec.recordedAt).slice(0, 10) + ' · original timing';
         var pos = 0;
         rec.timing.forEach(function (t, i) {
           var slice = rec.text.slice(pos, pos + t[1]); pos += t[1];
@@ -200,7 +203,10 @@
     if (chunk) { this.chunks++; if (!this.firstChunkAt) { this.firstChunkAt = performance.now(); this.mark('first-chunk', {}); } }
     this.text += chunk;
     this.result = this.parser.push(chunk, complete);
-    if (complete) { this.streaming = false; this.done = true; this.mark('stream-end', {}); }
+    if (complete) {
+      this.streaming = false; this.done = true; this.mark('stream-end', {});
+      if (this.mode === 'live' && this.recordedKeys && /^live:/.test(this.source)) this.recordedKeys.add(this.branchKey);
+    }
     this.sync();
   };
 
@@ -614,8 +620,12 @@
   // Public API used by the writer panel and tests.
   window.Forkquill = Object.assign(window.Forkquill || {}, {
     Director: Director,
+    // A static build ships forkquill/static.json and has no server: skip the API probe there.
     probe: function () {
-      return fetch('api/health', { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; });
+      return fetch('forkquill/static.json', { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : {}; }).then(function (j) { return j.mode === 'recorded'; }).catch(function () { return false; }).then(function (isStatic) {
+        if (isStatic) return null;
+        return fetch('api/health', { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; });
+      });
     },
     boot: function () {
       return Promise.all([Forkquill.probe(), getJSON('forkquill/demo.json').catch(function () { return { premise: '', cast: [] }; })]).then(function (r) {
@@ -629,10 +639,10 @@
     start: function (opts) {
       opts.premise = opts.premise || ''; opts.cast = opts.cast || [];
       return Promise.resolve().then(function () {
-        if (opts.mode !== 'recorded') return {};
+        if (opts.mode === 'fixture') return {};
         var sk = core().storyKey(opts);
         return Promise.all([
-          getJSON('forkquill/assets.json').catch(function () { return {}; }),
+          opts.mode === 'recorded' ? getJSON('forkquill/assets.json').catch(function () { return {}; }) : null,
           getJSON('forkquill/stories/' + sk + '.json').catch(function () { return { branches: {} }; }),
         ]).then(function (res) { return { assetIndex: res[0], recordedKeys: new Set(Object.keys(res[1].branches || {})) }; });
       }).then(function (extra) {

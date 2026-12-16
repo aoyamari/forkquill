@@ -1,0 +1,10 @@
+# Static Forkquill demo: deploy the prebuilt dist/ (npm run build:static), no functions, no keys.
+# Generated art lives only in dist/, never in git, so Netlify cannot rebuild it from the repo.
+[build]
+  publish = "dist"
+  command = "echo 'deploy the prebuilt dist/ folder: npm run build:static && netlify deploy --dir dist'"
+
+[[headers]]
+  for = "/forkquill/*"
+  [headers.values]
+    Cache-Control = "public, max-age=300"

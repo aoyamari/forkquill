@@ -1,0 +1,77 @@
+{
+  "branchKey": "fb77a1bf1bc4caf6",
+  "storyKey": "b26dd51ab06a6627",
+  "premise": "On the last night ferry across a frozen lake, the ferrywoman agrees to carry one passenger who will not say where he is going. Halfway across, the ice starts to sing.",
+  "cast": [
+    {
+      "name": "Isolde",
+      "look": "weathered ferrywoman in her fifties, grey braid, heavy wool coat, lantern in hand"
+    },
+    {
+      "name": "Bram",
+      "look": "young man with a frost-bitten scarf, dark hair, nervous eyes, holding a sealed letter"
+    }
+  ],
+  "path": [
+    "Ask why the ice is singing"
+  ],
+  "provider": "openui",
+  "model": "google/gemini-3.1-flash-lite-free",
+  "exampleIndex": 0,
+  "user": "Premise: On the last night ferry across a frozen lake, the ferrywoman agrees to carry one passenger who will not say where he is going. Halfway across, the ice starts to sing.\nCast:\n- Isolde: weathered ferrywoman in her fifties, grey braid, heavy wool coat, lantern in hand\n- Bram: young man with a frost-bitten scarf, dark hair, nervous eyes, holding a sealed letter\nStory so far:\n1. \"The Frozen Crossing\" with Isolde (a weathered ferrywoman in her fifties, grey braid, heavy wool coat, lantern in hand); Bram (a young man with a frost-bitten scarf, dark hair, nervous eyes). The ice beneath the ferry groans, a sound like a cathedral pipe organ straining under immense pressure. Isolde: \"The lake is waking up, traveler.\" Bram grips the railing, the sealed letter in his pocket crinkling sharply in the sudden, eerie silence. Player chose: Ask why the ice is singing.\nThe player just chose: \"I ask Bram why he thinks the ice is singing.\" {\"flag\":\"Curious\"}\nWrite the next scene.",
+  "text": "root = Scene(\"The Frozen Crossing\", [n1, s1, s2, menu], \"the dark, frozen surface of the lake, illuminated by the flickering yellow light of Isolde's iron lantern\")\nn1 = Narration(\"The ice moans again, a deep, resonant vibrato that rattles the ferry's hull. Bram turns, his knuckles white against the frozen iron railing.\")\ns1 = Speaker(\"Bram\", \"It isn't the cold. It's the letter. It... it wants to be opened before we reach the center.\", \"a young man with a frost-bitten scarf and nervous, wide eyes\")\ns2 = Speaker(\"Isolde\", \"If you listen to the ice, boy, you'll hear what it wants you to lose. Keep that seal tight.\", \"a weathered ferrywoman in her fifties, grey braid, heavy wool coat\")\nmenu = ChoiceMenu(\"The singing grows deafening. What do you do?\", [c1, c2])\nc1 = Choice(\"Offer to help him hold the letter\", @ToAssistant(\"I offer to help Bram hold the letter so he doesn't drop it.\", {flag: \"Helpful\"}))\nc2 = Choice(\"Demand he throw the letter away\", @ToAssistant(\"I demand that Bram throw the letter into the ice immediately.\", {flag: \"Hostile\"}))",
+  "timing": [
+    [
+      935,
+      46
+    ],
+    [
+      1009,
+      108
+    ],
+    [
+      1123,
+      95
+    ],
+    [
+      1229,
+      99
+    ],
+    [
+      1378,
+      88
+    ],
+    [
+      1459,
+      84
+    ],
+    [
+      1563,
+      82
+    ],
+    [
+      1622,
+      112
+    ],
+    [
+      1724,
+      75
+    ],
+    [
+      1790,
+      97
+    ],
+    [
+      1867,
+      96
+    ],
+    [
+      1952,
+      75
+    ]
+  ],
+  "ttfbMs": 935,
+  "totalMs": 2208,
+  "fallbackFrom": [],
+  "recordedAt": "2026-12-16T18:46:26.661Z"
+}

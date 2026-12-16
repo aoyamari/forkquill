@@ -89,6 +89,8 @@ async function streamLive(body, res, only) {
         provider: cfg.name, model: cfg.model, exampleIndex: exampleIndex(sk), user, text, timing,
         ttfbMs: timing[0][0], totalMs: Date.now() - t0, fallbackFrom: failures, recordedAt: new Date().toISOString(),
       };
+      // The first take of a branch is canonical (its children hang off its choice labels): never overwrite it.
+      if (existsSync(join(REC, `${bk}.json`))) { stats.scenes.push({ bk, provider: cfg.name, model: cfg.model, ttfbMs: rec.ttfbMs, totalMs: rec.totalMs, kept: 'existing' }); return; }
       writeJson(join(REC, `${bk}.json`), rec);
       const sp = join(CACHE, 'stories', `${sk}.json`);
       const story = readJson(sp, { storyKey: sk, premise: rec.premise, cast: rec.cast, branches: {} });
@@ -202,6 +204,7 @@ createServer(async (req, res) => {
       const f = safeJoin(join(CACHE, 'stories'), url.pathname.slice('/forkquill/stories/'.length));
       return f && existsSync(f) ? serveFile(res, f) : json(res, 200, { branches: {} }); // a story nobody played yet
     }
+    if (url.pathname === '/forkquill/static.json') return json(res, 200, { mode: 'live' });
     if (url.pathname === '/forkquill/assets.json') return json(res, 200, Object.fromEntries(Object.entries(readJson(assetsPath, {})).map(([k, e]) => [k, pub(e)])));
     let p = decodeURIComponent(url.pathname);
     if (p === '/' || p === '') p = '/index.html';
