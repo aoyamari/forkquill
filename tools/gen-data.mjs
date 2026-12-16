@@ -25,7 +25,7 @@ w('System.json', {
   gameTitle: 'OpenUI Stream (spike)', gameoverMe: audio(), locale: 'en_US', magicSkills: [], menuCommands: [true, true, true, true, true, true],
   optDisplayTp: false, optDrawTitle: false, optExtraExp: false, optFloorDeath: false, optFollowers: false, optSideView: false, optSlipDeath: false, optTransparent: true,
   partyMembers: [], skillTypes: [''], sounds: Array.from({ length: 24 }, se), startMapId: 1, startX: 8, startY: 6,
-  switches: ['', 'Trust', 'Fled', 'AskedFire', ...new Array(17).fill('')], variables: ['', 'LastChoice', 'BranchDepth', ...new Array(18).fill('')],
+  switches: ['', ...new Array(20).fill('')], variables: ['', 'LastChoice', 'BranchDepth', ...new Array(18).fill('')],
   terms: {
     basic: ['Level', 'Lv', 'HP', 'HP', 'MP', 'MP', 'TP', 'TP', 'EXP', 'EXP'],
     commands: ['Fight', 'Escape', 'Attack', 'Guard', 'Item', 'Skill', 'Equip', 'Status', 'Formation', 'Save', 'Game End', 'Options', 'Weapon', 'Armor', 'Key Item', 'Equip', 'Optimize', 'Clear', 'New Game', 'Continue', null, 'To Title', 'Cancel', null, 'Buy', 'Sell'],
