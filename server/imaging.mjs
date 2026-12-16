@@ -64,6 +64,10 @@ export function processPortrait(buf, { tolerance = 42 } = {}) {
     for (let y = cy; y < cy + 10; y++) for (let x = cx; x < cx + 10; x++) { const i = (y * w + x) * 4; br += px[i]; bg += px[i + 1]; bb += px[i + 2]; n++; }
   }
   br /= n; bg /= n; bb /= n;
+  // chroma backgrounds come back as darker "studio" greens/magentas, so detect by dominance, not purity
+  const key = bg > 90 && bg - Math.max(br, bb) > 40 ? 'green' : Math.min(br, bb) > 90 && Math.min(br, bb) - bg > 40 ? 'magenta' : null;
+  if (key) return chromaKey(img, [br, bg, bb], key);
+  // Legacy path (portraits generated before the chroma prompt): plain-background flood fill.
   const near = (p) => Math.hypot(px[p * 4] - br, px[p * 4 + 1] - bg, px[p * 4 + 2] - bb) < tolerance;
   const alpha = new Float32Array(w * h).fill(1);
   const stack = [];
@@ -107,4 +111,153 @@ export function processPortrait(buf, { tolerance = 42 } = {}) {
     px[(y * w + x) * 4 + 3] = 255 * a[y * w + x] * bottom * side;
   }
   return { bytes: img.png(), ext: 'png', keyedRatio: Number((keyed / (w * h)).toFixed(3)), mask: fallback ? 'vignette' : 'key' };
+}
+
+// --- chroma key ---------------------------------------------------------------------------------
+/**
+ * Chroma key (no flood fill, no erosion). Alpha comes from each pixel's colour distance to the key
+ * along the key axis (green: G - max(R,B); magenta: min(R,B) - G), normalised by the key's own value
+ * and mapped through a soft threshold. For neutral colours (silver hair, white scarf) this distance
+ * is exactly the background share of a mixed edge pixel, so hair strands keep partial alpha instead
+ * of being cut. Edge pixels are then un-mixed against the key colour, F = (C - (1-a)K) / a, any
+ * remaining spill is suppressed (G <= max(R,B), or min(R,B) <= G), and alpha gets a 1 px feather.
+ */
+function chromaKey(img, K, key) {
+  const { w, h, px } = img;
+  const excess = (r, g, b) => (key === 'green' ? g - Math.max(r, b) : Math.min(r, b) - g);
+  const level = (r, g, b) => (key === 'green' ? g : Math.min(r, b));
+  const kEx = Math.max(40, excess(K[0], K[1], K[2])), kRatio = kEx / Math.max(1, level(K[0], K[1], K[2]));
+  const lo = 0.12, hi = 0.85; // soft threshold on the normalised distance
+  let a = new Float32Array(w * h), keyed = 0;
+  for (let p = 0; p < w * h; p++) {
+    const r = px[p * 4], g = px[p * 4 + 1], b = px[p * 4 + 2], ex = excess(r, g, b);
+    // absolute distance (exact background share for neutral subjects) or relative distance (darker
+    // or brighter patches of the same backdrop), whichever says "more background"
+    const sNorm = Math.max(ex / kEx, ex > 0 ? (ex / Math.max(1, level(r, g, b))) / kRatio : 0);
+    a[p] = 1 - Math.min(1, Math.max(0, (sNorm - lo) / (hi - lo)));
+    if (a[p] < 0.5) keyed++;
+  }
+  // edge band: within 2 px of a mostly transparent pixel (the silhouette), so colours inside the
+  // character are never despilled
+  const band = new Uint8Array(w * h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const p = y * w + x;
+    if (a[p] < 0.5) { band[p] = 1; continue; }
+    for (let dy = -2; dy <= 2 && !band[p]; dy++) for (let dx = -2; dx <= 2; dx++) {
+      const xx = x + dx, yy = y + dy;
+      if (xx >= 0 && yy >= 0 && xx < w && yy < h && a[yy * w + xx] < 0.5) { band[p] = 1; break; }
+    }
+  }
+  for (let p = 0; p < w * h; p++) {
+    if (!band[p]) continue;
+    const i = p * 4;
+    if (a[p] > 0.05 && a[p] < 1) for (let c = 0; c < 3; c++) px[i + c] = Math.min(255, Math.max(0, (px[i + c] - (1 - a[p]) * K[c]) / a[p]));
+    if (key === 'green') { const lim = Math.max(px[i], px[i + 2]); if (px[i + 1] > lim) px[i + 1] = lim; }
+    else { const ex = Math.min(px[i], px[i + 2]) - px[i + 1]; if (ex > 0) { px[i] -= ex; px[i + 2] -= ex; } }
+  }
+  // 1 px feather (3x3 average, only where the alpha is not already uniform)
+  const f = new Float32Array(w * h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    let s2 = 0, c = 0;
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+      const xx = x + dx, yy = y + dy;
+      if (xx >= 0 && yy >= 0 && xx < w && yy < h) { s2 += a[yy * w + xx]; c++; }
+    }
+    f[y * w + x] = s2 / c;
+  }
+  a = f;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const bottom = 1 - smooth(0.9, 1.0, y / h);
+    const side = smooth(0, 0.04, Math.min(x, w - 1 - x) / w);
+    px[(y * w + x) * 4 + 3] = 255 * a[y * w + x] * bottom * side;
+  }
+  const result = { bytes: img.png(), ext: 'png', keyedRatio: Number((keyed / (w * h)).toFixed(3)), mask: 'chroma', key };
+  Object.defineProperty(result, 'rgba', { value: { data: px, width: w, height: h } });
+  return result;
+}
+
+/**
+ * Matte quality metrics on an RGBA portrait (fades at the bottom 15% and the sides excluded):
+ *  halo  = mean luminance of semi-transparent edge pixels minus the solid inner ring 3-6 px inside;
+ *  spill = mean key-colour excess on edge pixels (green: G - max(R,B); magenta: min(R,B) - G);
+ *  holes = transparent area not connected to the frame border, as a share of the frame.
+ */
+export function matteStats({ data, width: w, height: h }, key = 'green') {
+  const A = (p) => data[p * 4 + 3];
+  const lum = (p) => 0.299 * data[p * 4] + 0.587 * data[p * 4 + 1] + 0.114 * data[p * 4 + 2];
+  const spillOf = (p) => { const r = data[p * 4], g = data[p * 4 + 1], b = data[p * 4 + 2]; return Math.max(0, key === 'magenta' ? Math.min(r, b) - g : g - Math.max(r, b)); };
+  // distance (chebyshev, capped 7) to the nearest mostly-transparent pixel
+  const d = new Uint8Array(w * h);
+  let m = new Uint8Array(w * h);
+  for (let p = 0; p < w * h; p++) m[p] = A(p) >= 128 ? 1 : 0;
+  for (let k = 1; k <= 7; k++) {
+    const o = new Uint8Array(w * h);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      let v = 1;
+      for (let dy = -1; dy <= 1 && v; dy++) for (let dx = -1; dx <= 1; dx++) {
+        const xx = x + dx, yy = y + dy;
+        if (xx < 0 || yy < 0 || xx >= w || yy >= h || !m[yy * w + xx]) { v = 0; break; }
+      }
+      o[y * w + x] = v;
+      if (v) d[y * w + x] = k;
+    }
+    m = o;
+  }
+  let es = 0, en = 0, is = 0, inn = 0, sp = 0;
+  for (let y = 0; y < Math.floor(h * 0.85); y++) for (let x = Math.floor(w * 0.06); x < Math.ceil(w * 0.94); x++) {
+    const p = y * w + x, a = A(p);
+    if (a > 25 && a < 230) { es += lum(p); sp += spillOf(p); en++; }
+    else if (a >= 250 && d[p] >= 3 && d[p] <= 6) { is += lum(p); inn++; }
+  }
+  // holes: flood transparent pixels from the border; whatever transparent is left is enclosed
+  const out = new Uint8Array(w * h), st = [];
+  for (let x = 0; x < w; x++) st.push(x, (h - 1) * w + x);
+  for (let y = 0; y < h; y++) st.push(y * w, y * w + w - 1);
+  while (st.length) {
+    const p = st.pop();
+    if (out[p] || A(p) >= 128) continue;
+    out[p] = 1;
+    const x = p % w, y = (p - x) / w;
+    if (x > 0) st.push(p - 1); if (x < w - 1) st.push(p + 1); if (y > 0) st.push(p - w); if (y < h - 1) st.push(p + w);
+  }
+  let holes = 0, inside = 0, translucent = 0;
+  for (let p = 0; p < w * h; p++) {
+    if (A(p) < 128 && !out[p]) holes++;
+    const y = Math.floor(p / w);
+    if (!out[p] && d[p] >= 3 && y < h * 0.85) { inside++; if (A(p) < 240) translucent++; }
+  }
+  const r1 = (v) => Number(v.toFixed(1));
+  return { halo: r1((en ? es / en : 0) - (inn ? is / inn : 0)), edgeLum: r1(en ? es / en : 0), innerLum: r1(inn ? is / inn : 0), spill: r1(en ? sp / en : 0), holes: Number((holes / (w * h)).toFixed(4)), translucent: Number((inside ? translucent / inside : 0).toFixed(4)), edgePx: en, edgeShare: Number((en / (w * h)).toFixed(4)) };
+}
+
+/** Pass/fail used by tests and the regeneration tool. */
+// translucent = share of the character's interior (3+ px inside the silhouette) that the key made see-through,
+// i.e. key-coloured clothing or hair: the character itself got keyed.
+// edgeShare = semi-transparent pixels as a share of the frame: a clean silhouette is a thin line (~2%);
+// clothing or hair near the key colour turns into large semi-transparent areas (10-20%).
+export const MATTE_LIMITS = { halo: 20, spill: 8, holes: 0.01, translucent: 0.02, edgeShare: 0.05 };
+export const mattePasses = (s) => s.halo <= MATTE_LIMITS.halo && s.spill <= MATTE_LIMITS.spill && s.holes <= MATTE_LIMITS.holes && s.translucent <= MATTE_LIMITS.translucent && s.edgeShare <= MATTE_LIMITS.edgeShare;
+
+// --- framed bust fallback ------------------------------------------------------------------------
+// No keying at all: a rectangular head-and-shoulders crop shown inside a native MV window frame.
+export const BUST = { w: 256, h: 316, pad: 4 }; // fills a 264x324 window up to its frame lines
+export function processPortraitFramed(buf) {
+  const src = decodeImage(buf);
+  const sw = src.width * 0.76, sh = sw * (BUST.h / BUST.w);
+  const crop = { sx: (src.width - sw) / 2, sy: Math.min(src.height * 0.03, src.height - sh), sw, sh: Math.min(sh, src.height) };
+  const bust = resize(src, BUST.w, BUST.h, crop);
+  // Export copy with the frame baked in, drawn like the game's windowskin frame (2 px light edge,
+  // 1 px gold line) right around the bust, for vanilla MV where a picture cannot sit in a window.
+  const W = BUST.w + BUST.pad * 2, H = BUST.h + BUST.pad * 2;
+  const framed = new Img(W, H);
+  framed.fill((x, y) => [18 + y / 14, 22 + y / 12, 48 + y / 8, 235]);
+  for (let y = 0; y < BUST.h; y++) for (let x = 0; x < BUST.w; x++) {
+    const i = (y * BUST.w + x) * 4, o = ((y + BUST.pad) * W + x + BUST.pad) * 4;
+    framed.px[o] = bust.px[i]; framed.px[o + 1] = bust.px[i + 1]; framed.px[o + 2] = bust.px[i + 2]; framed.px[o + 3] = 255;
+  }
+  framed.fill((x, y) => {
+    const e = Math.min(x, y, W - 1 - x, H - 1 - y);
+    return e < 2 ? [236, 226, 196, 255] : e === 3 ? [190, 150, 80, 255] : null;
+  });
+  return { bytes: bust.png(), framedBytes: framed.png(), ext: 'png', mask: 'framed', width: BUST.w, height: BUST.h };
 }

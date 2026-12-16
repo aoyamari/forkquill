@@ -34,6 +34,7 @@ const state = () => page.evaluate(() => {
     switchNames: $dataSystem.switches.slice(1, 8), switches: [1, 2, 3, 4, 5, 6, 7].map((i) => $gameSwitches.value(i)),
     pictures: [1, 2].map((i) => $gameScreen.picture(i) && $gameScreen.picture(i).name()),
     msgOpen: !!(mw && mw.openness > 0), layout: layoutCheck(),
+    framed: !!(d.framedName && $gameScreen.picture(2) && $gameScreen.picture(2).name() === d.framedName), frameOpen: !!(w && w.frame && w.frame.isOpen()),
   };
   // Layout check: no window may cover the portrait's face (top 45% of the sprite); the face must sit
   // between the status bar and the message window; the status bar must not touch the portrait at all.
@@ -61,6 +62,8 @@ const state = () => page.evaluate(() => {
 const layoutLog = { samples: 0, withPortrait: 0, violations: [] };
 function noteLayout(s, label) {
   layoutLog.samples++;
+  if (s.framed) layoutLog.framedSamples = (layoutLog.framedSamples || 0) + 1;
+  if (s.framed && s.frameOpen) layoutLog.framedWithFrame = (layoutLog.framedWithFrame || 0) + 1;
   if (s.layout.portrait) layoutLog.withPortrait++;
   for (const v of s.layout.violations) if (layoutLog.violations.length < 20) layoutLog.violations.push(`${label}: ${v} ${JSON.stringify(s.layout.rects)}`);
 }
@@ -156,10 +159,11 @@ const checks = {
   source: [b1.sourceLabel, b2.sourceLabel],
   errors,
 };
+checks.framedOk = !layoutLog.framedSamples || layoutLog.framedWithFrame > 0; // framed busts must get their native frame
 report.checks = checks;
 writeFileSync(`${out}/${prefix}report.json`, JSON.stringify(report, null, 1));
 console.log(JSON.stringify(checks, null, 1));
 await browser.close();
-const pass = layoutLog.violations.length === 0 && layoutCheckDetectsOverlap !== false && checks.writingIndicatorBeforeFirstChunk && checks.menuOpenedWhileStreaming && checks.pickRoundTrip && errors.length === 0;
+const pass = checks.framedOk && layoutLog.violations.length === 0 && layoutCheckDetectsOverlap !== false && checks.writingIndicatorBeforeFirstChunk && checks.menuOpenedWhileStreaming && checks.pickRoundTrip && errors.length === 0;
 console.log(pass ? 'E2E PASS' : 'E2E FAIL');
 process.exit(pass ? 0 : 1);

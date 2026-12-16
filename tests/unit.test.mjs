@@ -12,7 +12,8 @@ import { branchKey, storyKey, assetKey, hash16 } from '../src/keys.mjs';
 import { EXAMPLES, exampleIndex, systemPrompt, userMessage } from '../src/prompt.mjs';
 import { streamStats } from '../server/providers.mjs';
 import { Monid } from '../server/monid.mjs';
-import { processBackground, processPortrait } from '../server/imaging.mjs';
+import { processBackground, processPortrait, processPortraitFramed, matteStats, mattePasses, BUST } from '../server/imaging.mjs';
+import { existsSync } from 'node:fs';
 
 let n = 0;
 const tests = [];
@@ -88,6 +89,69 @@ t('portrait on plain background -> PNG with transparent keyed background', () =>
 t('portrait whose background floods the subject falls back to a vignette', () => {
   const r = processPortrait(fakeJpeg(300, 400, [20, 20, 20], [24, 22, 22]));
   assert.equal(r.mask, 'vignette');
+});
+
+// chroma-key portrait: silver hair + white scarf (the hard case for a light background) on green,
+// with soft anti-aliased edges; `cloth` lets a test put key-coloured clothing on the character.
+const chromaJpeg = ({ cloth = [245, 245, 245], key = [20, 190, 70] } = {}) => {
+  const w = 360, h = 480, data = Buffer.alloc(w * h * 4);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const head = Math.hypot(x - 180, y - 200) - 110;
+    const d = y > 300 ? Math.min(head, Math.abs(x - 180) - 150) : head;
+    const t = Math.min(1, Math.max(0, 0.5 - d / 4));
+    const sub = y > 300 ? cloth : [200, 200, 205];
+    const i = (y * w + x) * 4;
+    for (let c = 0; c < 3; c++) data[i + c] = sub[c] * t + key[c] * (1 - t);
+    data[i + 3] = 255;
+  }
+  return jpeg.encode({ data, width: w, height: h }, 90).data;
+};
+
+t('chroma key keeps silver hair and a white scarf: no halo, no spill, no holes, solid interior', () => {
+  const r = processPortrait(chromaJpeg());
+  assert.equal(r.mask, 'chroma'); assert.equal(r.key, 'green');
+  const s = matteStats(r.rgba, r.key);
+  assert.ok(mattePasses(s), JSON.stringify(s));
+  const at = (x, y) => r.rgba.data[(y * r.rgba.width + x) * 4 + 3];
+  assert.ok(at(180, 120) > 250 && at(180, 360) > 250, 'hair and scarf interior opaque');
+  assert.ok(at(5, 5) < 5, 'background transparent');
+});
+
+t('matte check rejects a character wearing the key colour (falls back to framed)', () => {
+  const r = processPortrait(chromaJpeg({ cloth: [60, 150, 80] }));
+  const s = matteStats(r.rgba, r.key);
+  assert.ok(!mattePasses(s), JSON.stringify(s));
+});
+
+t('matte check rejects a light halo on the silhouette (edge-luminance control)', () => {
+  const w = 120, h = 160, data = new Uint8ClampedArray(w * h * 4);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const d = Math.hypot(x - w / 2, y - h * 0.5) - 45, i = (y * w + x) * 4, ring = d >= -3 && d < 0;
+    data[i] = data[i + 1] = data[i + 2] = ring ? 225 : 60;
+    data[i + 3] = d >= 0 ? 0 : ring ? 128 : 255;
+  }
+  const s = matteStats({ data, width: w, height: h });
+  assert.ok(s.halo > 20 && !mattePasses(s), JSON.stringify(s));
+});
+
+t('framed bust fallback: opaque rectangular crop + export copy with the frame baked in', () => {
+  const f = processPortraitFramed(chromaJpeg());
+  assert.equal(f.mask, 'framed');
+  assert.equal(f.bytes.readUInt32BE(16), BUST.w); assert.equal(f.bytes.readUInt32BE(20), BUST.h);
+  assert.equal(f.framedBytes.readUInt32BE(16), BUST.w + BUST.pad * 2);
+});
+
+t('every demo portrait is a passing chroma cut-out or a framed bust, and its files exist (skipped without art)', () => {
+  const idx = JSON.parse(readFileSync(new URL('../cache/assets.json', import.meta.url), 'utf8'));
+  const pics = new URL('../game/img/pictures/', import.meta.url).pathname;
+  let n = 0;
+  for (const e of Object.values(idx)) {
+    if (e.kind !== 'portrait' || !e.chromaAttempt) continue;
+    assert.ok(e.mask === 'framed' || (e.mask === 'chroma' && e.chromaAttempt.pass), e.file);
+    if (e.mask === 'framed') assert.ok(e.framedFile);
+    if (existsSync(pics + e.file)) { assert.ok(!e.framedFile || existsSync(pics + e.framedFile)); n++; }
+  }
+  console.log(`   (demo portraits checked: ${n})`);
 });
 
 t('every recorded demo scene is valid OpenUI Lang (Rule Zero: no prose, no parse errors)', () => {

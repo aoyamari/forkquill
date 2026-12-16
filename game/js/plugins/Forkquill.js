@@ -57,6 +57,9 @@
     msgTop: function () { return Graphics.boxHeight - LAYOUT.msgH(); },
     portraitH: 520, faceShare: 0.45, margin: 8,
   };
+  // Framed bust (256x316 picture inside a 264x324 window frame), right side, sitting on the message window.
+  var FRAME = { w: 264, h: 324, pad: 4 };
+  function frameRect() { return { x: Graphics.boxWidth - FRAME.w - LAYOUT.margin, y: LAYOUT.msgTop() - FRAME.h, width: FRAME.w, height: FRAME.h }; }
   // Portrait placement: face (top 45%) fully between the status bar and the message window.
   function portraitFit(w, h) {
     var top = LAYOUT.statusH + LAYOUT.margin, bottom = Graphics.boxHeight;
@@ -387,7 +390,7 @@
     var p;
     if (this.assetIndex) {
       var hit = this.assetIndex[k];
-      p = Promise.resolve(hit ? { name: hit.name, kind: kind, tool: hit.tool, source: 'cache' } : { name: kind === 'portrait' ? 'placeholder_portrait' : 'placeholder_bg', kind: kind, source: 'placeholder', reason: 'not in recorded asset set' });
+      p = Promise.resolve(hit ? { name: hit.name, kind: kind, tool: hit.tool, mask: hit.mask || null, source: 'cache' } : { name: kind === 'portrait' ? 'placeholder_portrait' : 'placeholder_bg', kind: kind, source: 'placeholder', reason: 'not in recorded asset set' });
     } else {
       p = fetch('api/asset', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ kind: kind, prompt: prompt, character: character }) }).then(function (r) { return r.json(); });
     }
@@ -420,7 +423,15 @@
   Director.prototype.showPortrait = function (holder) {
     holder.wantShow = true;
     if (!holder.ready || holder.depth !== this.depth) return;
-    fitPicture(PIC_PORTRAIT, holder.data.name, portraitFit, 24);
+    if (holder.data.mask === 'framed') {
+      // Fallback for characters whose cut-out failed: rectangular bust inside a native window frame.
+      this.framedName = holder.data.name;
+      var fr = frameRect();
+      fitPicture(PIC_PORTRAIT, holder.data.name, function () { return { scale: 1, x: fr.x + FRAME.pad, y: fr.y + FRAME.pad }; }, 24);
+    } else {
+      this.framedName = null;
+      fitPicture(PIC_PORTRAIT, holder.data.name, portraitFit, 24);
+    }
     this.mark('portrait-shown', { name: holder.data.name, source: holder.data.source });
   };
 
@@ -447,6 +458,7 @@
     var sc = SceneManager._scene, set = sc && sc._spriteset;
     var pic = $gameScreen.picture(PIC_PORTRAIT);
     if (!set || !pic || !pic.name()) return null;
+    if (window.$fq && window.$fq.framedName === pic.name()) return frameRect();
     var sp = set._pictureContainer.children.filter(function (c) { return c._pictureId === PIC_PORTRAIT; })[0];
     if (!sp || !sp.bitmap || !sp.bitmap.isReady() || !sp.bitmap.width) return null;
     return { x: pic.x(), y: pic.y(), width: sp.bitmap.width * pic.scaleX() / 100, height: sp.bitmap.height * pic.scaleY() / 100 };
@@ -454,6 +466,24 @@
   window.ForkquillLayout = { portraitRect: portraitRect, LAYOUT: LAYOUT };
 
   function fqWindows() { var s = SceneManager._scene; return (s && s._fq) || {}; }
+
+  // Native window frame around a framed bust portrait (the picture shows through: back opacity 0).
+  function Window_FQFrame() { this.initialize.apply(this, arguments); }
+  Window_FQFrame.prototype = Object.create(Window_Base.prototype);
+  Window_FQFrame.prototype.constructor = Window_FQFrame;
+  Window_FQFrame.prototype.initialize = function () {
+    var r = frameRect();
+    Window_Base.prototype.initialize.call(this, r.x, r.y, r.width, r.height);
+    this.openness = 0;
+  };
+  Window_FQFrame.prototype.standardBackOpacity = function () { return 0; };
+  Window_FQFrame.prototype.update = function () {
+    Window_Base.prototype.update.call(this);
+    var pic = $gameScreen.picture(PIC_PORTRAIT);
+    var want = !!(pic && pic.name() && window.$fq && window.$fq.framedName === pic.name());
+    if (want && !this.isOpen() && !this.isOpening()) this.open();
+    if (!want && (this.isOpen() || this.isOpening())) this.close();
+  };
 
   // "Writing the scene…" during time-to-first-token.
   function Window_FQWriting() { this.initialize.apply(this, arguments); }
@@ -634,7 +664,8 @@
   var _createAllWindows = Scene_Map.prototype.createAllWindows;
   Scene_Map.prototype.createAllWindows = function () {
     _createAllWindows.call(this);
-    this._fq = { status: new Window_FQStatus(), writing: new Window_FQWriting(), prompt: new Window_FQPrompt(), choices: new Window_FQChoices() };
+    this._fq = { status: new Window_FQStatus(), frame: new Window_FQFrame(), writing: new Window_FQWriting(), prompt: new Window_FQPrompt(), choices: new Window_FQChoices() };
+    this.addWindow(this._fq.frame);
     this.addWindow(this._fq.status);
     this.addWindow(this._fq.writing);
     this.addWindow(this._fq.prompt);

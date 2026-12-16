@@ -18,46 +18,134 @@
     "kind": "portrait",
     "character": "Isolde",
     "prompt": "a weathered ferrywoman in her fifties, grey braid, heavy wool coat, lantern in hand",
-    "file": "fq_2043a156fb7c47f5.png",
+    "file": "fq_2043a156fb7c47f5_bust.png",
     "tool": "minimax /v1/image_generation",
     "model": "image-01",
-    "subjectReference": null,
-    "runId": "01MA02EYYHY1D42E4H6KNMZWWD",
+    "subjectReference": "fd439e99f8f00b07",
+    "runId": "01MA05DK48PC0PYG2AETXYJWF6",
     "costUsd": 0.0035,
-    "mask": "key",
-    "keyedRatio": 0.58,
-    "bytes": 206492,
-    "at": "2026-12-16T18:40:22.811Z"
+    "mask": "framed",
+    "chroma": null,
+    "keyedRatio": 0.543,
+    "matte": null,
+    "mattePass": false,
+    "bytes": 277844,
+    "at": "2026-12-16T19:32:06.155Z",
+    "replaced": {
+      "file": "fq_2043a156fb7c47f5.png",
+      "mask": "key",
+      "runId": "01MA02EYYHY1D42E4H6KNMZWWD"
+    },
+    "chromaAttempt": {
+      "file": "fq_71a08a9ed3e00d27.png",
+      "original": "71a08a9ed3e00d27.jpg",
+      "runId": "01MA05DK48PC0PYG2AETXYJWF6",
+      "costUsd": 0.0035,
+      "matte": {
+        "halo": -80.1,
+        "edgeLum": 25.1,
+        "innerLum": 105.3,
+        "spill": 0.7,
+        "holes": 0.0074,
+        "translucent": 0.2186,
+        "edgePx": 34228,
+        "edgeShare": 0.1981
+      },
+      "pass": false
+    },
+    "framedFile": "fq_2043a156fb7c47f5_bust_framed.png",
+    "bustSource": "2043a156fb7c47f5.jpg"
   },
   "portrait|Bram|a young man with a frost-bitten scarf, dark hair, nervous eyes": {
     "kind": "portrait",
     "character": "Bram",
     "prompt": "a young man with a frost-bitten scarf, dark hair, nervous eyes",
-    "file": "fq_75b0a9175c601fe7.png",
+    "file": "fq_75b0a9175c601fe7_bust.png",
     "tool": "minimax /v1/image_generation",
     "model": "image-01",
-    "subjectReference": null,
-    "runId": "01MA02EZ85W2F9XCCXFAFGAM2A",
+    "subjectReference": "75b0a9175c601fe7",
+    "runId": "01MA05EBPAH57VZD80S0S827A7",
     "costUsd": 0.0035,
-    "mask": "key",
-    "keyedRatio": 0.455,
-    "bytes": 227150,
-    "at": "2026-12-16T18:40:25.898Z"
+    "mask": "framed",
+    "chroma": "green",
+    "keyedRatio": 0.422,
+    "matte": {
+      "halo": 12.8,
+      "edgeLum": 61.5,
+      "innerLum": 48.7,
+      "spill": 0,
+      "holes": 0.0012,
+      "edgePx": 4642
+    },
+    "mattePass": true,
+    "bytes": 248185,
+    "at": "2026-12-16T19:32:33.528Z",
+    "replaced": {
+      "file": "fq_75b0a9175c601fe7.png",
+      "mask": "key",
+      "runId": "01MA02EZ85W2F9XCCXFAFGAM2A"
+    },
+    "chromaAttempt": {
+      "file": "fq_4653b6ec0c79c653.png",
+      "original": "4653b6ec0c79c653.jpg",
+      "runId": "01MA05EBPAH57VZD80S0S827A7",
+      "costUsd": 0.0035,
+      "matte": {
+        "halo": -17.1,
+        "edgeLum": 36.6,
+        "innerLum": 53.8,
+        "spill": 1.6,
+        "holes": 0,
+        "translucent": 0.0537,
+        "edgePx": 5566,
+        "edgeShare": 0.0322
+      },
+      "pass": false
+    },
+    "framedFile": "fq_75b0a9175c601fe7_bust_framed.png",
+    "bustSource": "75b0a9175c601fe7.jpg"
   },
   "portrait|Isolde|weathered ferrywoman with a grey braid and a sharp, expectant gaze": {
     "kind": "portrait",
     "character": "Isolde",
     "prompt": "weathered ferrywoman with a grey braid and a sharp, expectant gaze",
-    "file": "fq_fd439e99f8f00b07.png",
+    "file": "fq_fd439e99f8f00b07_bust.png",
     "tool": "minimax /v1/image_generation",
     "model": "image-01",
-    "subjectReference": null,
-    "runId": "01MA02F9K7VG2HDQ9W7D8QYKEQ",
+    "subjectReference": "fd439e99f8f00b07",
+    "runId": "01MA05F66AB3FSN7EETEAKWFQ4",
     "costUsd": 0.0035,
-    "mask": "key",
-    "keyedRatio": 0.429,
-    "bytes": 256909,
-    "at": "2026-12-16T18:40:31.751Z"
+    "mask": "framed",
+    "chroma": null,
+    "keyedRatio": 0.544,
+    "matte": null,
+    "mattePass": false,
+    "bytes": 287599,
+    "at": "2026-12-16T19:33:00.809Z",
+    "replaced": {
+      "file": "fq_fd439e99f8f00b07.png",
+      "mask": "key",
+      "runId": "01MA02F9K7VG2HDQ9W7D8QYKEQ"
+    },
+    "chromaAttempt": {
+      "file": "fq_52b1eefaf2cf8de1.png",
+      "original": "52b1eefaf2cf8de1.jpg",
+      "runId": "01MA05F66AB3FSN7EETEAKWFQ4",
+      "costUsd": 0.0035,
+      "matte": {
+        "halo": -34,
+        "edgeLum": 69.1,
+        "innerLum": 103.1,
+        "spill": 3,
+        "holes": 0.031,
+        "translucent": 0.2501,
+        "edgePx": 28261,
+        "edgeShare": 0.1635
+      },
+      "pass": false
+    },
+    "framedFile": "fq_fd439e99f8f00b07_bust_framed.png",
+    "bustSource": "fd439e99f8f00b07.jpg"
   },
   "background||a dark ferry deck illuminated by a flickering lantern, surrounding black ice cracked like spiderwebs": {
     "kind": "background",
@@ -93,31 +181,92 @@
     "kind": "portrait",
     "character": "Bram",
     "prompt": "a young man with a frost-bitten scarf and nervous, wide eyes",
-    "file": "fq_02e224b7f09626ab.png",
+    "file": "fq_02e224b7f09626ab_bust.png",
     "tool": "minimax /v1/image_generation",
     "model": "image-01",
     "subjectReference": "75b0a9175c601fe7",
-    "runId": "01MA02TQZCHRWE48Q5873M25P1",
+    "runId": "01MA05G0PGT1KD62MHKD6ER14D",
     "costUsd": 0.0035,
-    "mask": "key",
-    "keyedRatio": 0.418,
-    "bytes": 289919,
-    "at": "2026-12-16T18:46:52.868Z"
+    "mask": "framed",
+    "chroma": "green",
+    "keyedRatio": 0.604,
+    "matte": {
+      "halo": -3.6,
+      "edgeLum": 76,
+      "innerLum": 79.6,
+      "spill": 0,
+      "holes": 0,
+      "edgePx": 3780
+    },
+    "mattePass": true,
+    "bytes": 199129,
+    "at": "2026-12-16T19:33:31.505Z",
+    "replaced": {
+      "file": "fq_02e224b7f09626ab.png",
+      "mask": "key",
+      "runId": "01MA02TQZCHRWE48Q5873M25P1"
+    },
+    "chromaAttempt": {
+      "file": "fq_f30e9777af34dcb0.png",
+      "original": "f30e9777af34dcb0.jpg",
+      "runId": "01MA05G0PGT1KD62MHKD6ER14D",
+      "costUsd": 0.0035,
+      "matte": {
+        "halo": -17,
+        "edgeLum": 62.6,
+        "innerLum": 79.6,
+        "spill": 0,
+        "holes": 0,
+        "translucent": 0.0004,
+        "edgePx": 3421,
+        "edgeShare": 0.0198
+      },
+      "pass": true
+    },
+    "framedFile": "fq_02e224b7f09626ab_bust_framed.png",
+    "bustSource": "02e224b7f09626ab.jpg"
   },
   "portrait|Isolde|a weathered ferrywoman in her fifties, grey braid, heavy wool coat": {
     "kind": "portrait",
     "character": "Isolde",
     "prompt": "a weathered ferrywoman in her fifties, grey braid, heavy wool coat",
-    "file": "fq_1efdd4fce8ed8111.png",
+    "file": "fq_1efdd4fce8ed8111_bust.png",
     "tool": "minimax /v1/image_generation",
     "model": "image-01",
     "subjectReference": "fd439e99f8f00b07",
-    "runId": "01MA02TQGS5JGR8NTQNR6F2Q51",
+    "runId": "01MA05GZ2MA4S5N69EF6PY9MKR",
     "costUsd": 0.0035,
-    "mask": "key",
-    "keyedRatio": 0.342,
-    "bytes": 373859,
-    "at": "2026-12-16T18:46:53.554Z"
+    "mask": "framed",
+    "chroma": null,
+    "keyedRatio": 0.602,
+    "matte": null,
+    "mattePass": false,
+    "bytes": 303829,
+    "at": "2026-12-16T19:34:06.585Z",
+    "replaced": {
+      "file": "fq_1efdd4fce8ed8111.png",
+      "mask": "key",
+      "runId": "01MA02TQGS5JGR8NTQNR6F2Q51"
+    },
+    "chromaAttempt": {
+      "file": "fq_5c483a18ccc832dc.png",
+      "original": "5c483a18ccc832dc.jpg",
+      "runId": "01MA05GZ2MA4S5N69EF6PY9MKR",
+      "costUsd": 0.0035,
+      "matte": {
+        "halo": -32.8,
+        "edgeLum": 40.1,
+        "innerLum": 73,
+        "spill": 2.3,
+        "holes": 0.0102,
+        "translucent": 0.3746,
+        "edgePx": 21487,
+        "edgeShare": 0.1243
+      },
+      "pass": false
+    },
+    "framedFile": "fq_1efdd4fce8ed8111_bust_framed.png",
+    "bustSource": "1efdd4fce8ed8111.jpg"
   },
   "background||the ferry deck, dark lake water churning against jagged ice, a swaying lantern casting long shadows": {
     "kind": "background",
@@ -138,16 +287,43 @@
     "kind": "portrait",
     "character": "Bram",
     "prompt": "a young man with a frost-bitten scarf, his dark hair matted with rime and nervous eyes darting toward the depths",
-    "file": "fq_cb57ad834aab395c.png",
+    "file": "fq_cb57ad834aab395c_bust.png",
     "tool": "minimax /v1/image_generation",
     "model": "image-01",
     "subjectReference": "75b0a9175c601fe7",
-    "runId": "01MA02V17HW5MEV19YHXNPT1C8",
+    "runId": "01MA05J0R0000TEQXGFN8TX0DR",
     "costUsd": 0.0035,
-    "mask": "key",
-    "keyedRatio": 0.362,
-    "bytes": 342156,
-    "at": "2026-12-16T18:46:59.259Z"
+    "mask": "framed",
+    "chroma": null,
+    "keyedRatio": 0.451,
+    "matte": null,
+    "mattePass": false,
+    "bytes": 320798,
+    "at": "2026-12-16T19:34:35.450Z",
+    "replaced": {
+      "file": "fq_cb57ad834aab395c.png",
+      "mask": "key",
+      "runId": "01MA02V17HW5MEV19YHXNPT1C8"
+    },
+    "chromaAttempt": {
+      "file": "fq_858746d74f9ff380.png",
+      "original": "858746d74f9ff380.jpg",
+      "runId": "01MA05J0R0000TEQXGFN8TX0DR",
+      "costUsd": 0.0035,
+      "matte": {
+        "halo": 65.8,
+        "edgeLum": 128.3,
+        "innerLum": 62.5,
+        "spill": 9.2,
+        "holes": 0.0014,
+        "translucent": 0.2144,
+        "edgePx": 16749,
+        "edgeShare": 0.0969
+      },
+      "pass": false
+    },
+    "framedFile": "fq_cb57ad834aab395c_bust_framed.png",
+    "bustSource": "cb57ad834aab395c.jpg"
   },
   "background||a dark, frozen lake under a pale moon with jagged ice floes grinding against the hull": {
     "kind": "background",
@@ -168,16 +344,50 @@
     "kind": "portrait",
     "character": "Bram",
     "prompt": "a young man with dark hair, wide nervous eyes, and a frost-bitten scarf pulled tight",
-    "file": "fq_ac6c119e43dee146.png",
+    "file": "fq_ac6c119e43dee146_bust.png",
     "tool": "minimax /v1/image_generation",
     "model": "image-01",
     "subjectReference": "75b0a9175c601fe7",
-    "runId": "01MA02WZGBJQ9SFP94N6Z8WXE5",
+    "runId": "01MA05JX6WSH48B2VWZ8YF8N13",
     "costUsd": 0.0035,
-    "mask": "key",
-    "keyedRatio": 0.302,
-    "bytes": 259224,
-    "at": "2026-12-16T18:48:03.336Z"
+    "mask": "framed",
+    "chroma": "green",
+    "keyedRatio": 0.323,
+    "matte": {
+      "halo": 38.5,
+      "edgeLum": 109.2,
+      "innerLum": 70.7,
+      "spill": 0,
+      "holes": 0,
+      "edgePx": 34544
+    },
+    "mattePass": false,
+    "bytes": 378290,
+    "at": "2026-12-16T19:35:07.914Z",
+    "replaced": {
+      "file": "fq_ac6c119e43dee146.png",
+      "mask": "key",
+      "runId": "01MA02WZGBJQ9SFP94N6Z8WXE5"
+    },
+    "chromaAttempt": {
+      "file": "fq_02ce9087b2cedde4.png",
+      "original": "02ce9087b2cedde4.jpg",
+      "runId": "01MA05JX6WSH48B2VWZ8YF8N13",
+      "costUsd": 0.0035,
+      "matte": {
+        "halo": 14.1,
+        "edgeLum": 90,
+        "innerLum": 75.9,
+        "spill": 13.3,
+        "holes": 0.0031,
+        "translucent": 0.2819,
+        "edgePx": 34255,
+        "edgeShare": 0.1982
+      },
+      "pass": false
+    },
+    "framedFile": "fq_ac6c119e43dee146_bust_framed.png",
+    "bustSource": "ac6c119e43dee146.jpg"
   },
   "background||the ferry deck, ice shards glowing under the lanterns, dark freezing water swirling beneath the hull": {
     "kind": "background",

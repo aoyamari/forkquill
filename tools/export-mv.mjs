@@ -27,7 +27,7 @@ export function exportStory(storyPath = join(GAME, 'forkquill/demo.json'), outDi
   const recordings = {};
   for (const k of Object.keys(manifest.branches)) recordings[k] = readJson(join(CACHE, 'recordings', `${k}.json`));
   const index = readJson(join(CACHE, 'assets.json'), {});
-  const assets = Object.fromEntries(Object.entries(index).map(([k, e]) => [k, { name: e.file }]));
+  const assets = Object.fromEntries(Object.entries(index).map(([k, e]) => [k, { name: e.file, mask: e.mask, framedFile: e.framedFile }]));
 
   const schema = library.toJSONSchema();
   const parser = createParser(schema, ROOT_COMPONENT);

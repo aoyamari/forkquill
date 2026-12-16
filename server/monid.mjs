@@ -13,12 +13,18 @@ const TERMINAL = ['COMPLETED', 'FAILED', 'BLOCKED', 'STOPPED', 'TIMED_OUT'];
 // subject_reference [{type: "character", image_file: <data URL>}] keeps a character's face across scenes
 // (same $0.0035 per result per inspect: "independent of mode or model").
 export const IMAGE_TOOL = { provider: 'minimax', endpoint: '/v1/image_generation', estimateUsd: 0.0035 };
-export const PORTRAIT_STYLE = 'visual novel character portrait, upper body, centered, facing the viewer, soft painterly anime style, plain flat light grey studio background, no props, no text';
+// Portraits are generated on a chroma key so the cut-out works for light hair and white clothes too.
+// Green by default; magenta when the character description itself mentions green.
+export const chromaKeyFor = (description) => (/green/i.test(String(description)) ? 'magenta' : 'green');
+export const portraitStyle = (key) => key === 'magenta'
+  ? 'visual novel character portrait, upper body, centered, facing the viewer, soft painterly anime style, character on a solid pure chroma magenta (#FF00FF) background, flat, no shadows, no magenta on the character, no props, no text'
+  : 'visual novel character portrait, upper body, centered, facing the viewer, soft painterly anime style, character on a solid pure chroma green (#00FF00) background, flat, no shadows, no green on the character, no props, no text';
+export const PORTRAIT_STYLE = portraitStyle('green');
 export const BACKGROUND_STYLE = 'visual novel background art, wide establishing shot, no people, no text, soft painterly style';
 export function imageInput(kind, prompt, { referenceDataUrl } = {}) {
   const input = {
     model: 'image-01',
-    prompt: `${String(prompt).slice(0, 1200)}. ${kind === 'portrait' ? PORTRAIT_STYLE : BACKGROUND_STYLE}`,
+    prompt: `${String(prompt).slice(0, 1200)}. ${kind === 'portrait' ? portraitStyle(chromaKeyFor(prompt)) : BACKGROUND_STYLE}`,
     aspect_ratio: kind === 'portrait' ? '3:4' : '4:3',
     response_format: 'base64',
     n: 1,

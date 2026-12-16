@@ -29,9 +29,11 @@ let pictures = 0, bytes = 0;
 for (const [k, e] of Object.entries(index)) {
   const src = join(GAME, 'img/pictures', e.file);
   if (!existsSync(src)) continue;
-  cpSync(src, join(out, 'img/pictures', e.file));
-  pub[k] = { name: e.file, kind: e.kind, tool: e.tool };
-  pictures++; bytes += readFileSync(src).length;
+  for (const f of [e.file, e.framedFile].filter(Boolean)) {
+    cpSync(join(GAME, 'img/pictures', f), join(out, 'img/pictures', f));
+    pictures++; bytes += readFileSync(join(GAME, 'img/pictures', f)).length;
+  }
+  pub[k] = { name: e.file, kind: e.kind, tool: e.tool, mask: e.mask || null, framedFile: e.framedFile || null };
 }
 writeFileSync(join(out, 'forkquill/assets.json'), JSON.stringify(pub));
 writeFileSync(join(out, 'forkquill/static.json'), JSON.stringify({ builtAt: new Date().toISOString(), mode: 'recorded' }));

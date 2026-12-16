@@ -10,6 +10,8 @@ const PIC_BG = 1, PIC_PORTRAIT = 2;
 // the right (x = 816 - 390 - 8, y = 624 - 520), face clear of the bottom message window; choices on the left.
 const PORTRAIT = { x: 418, y: 104, scale: 108 };
 const CHOICE_POSITION_LEFT = 0;
+// Framed bust fallback: the frame is baked into framedFile (vanilla MV cannot put a picture in a window).
+const FRAMED = { x: 816 - 264 - 8, y: 624 - 180 - 324 };
 
 const isEl = (n) => n && n.type === 'element';
 const esc = (s) => String(s).replace(/\\/g, '\\\\');
@@ -86,7 +88,8 @@ export function buildEventList({ story, recordings, parse, evaluate, assets = {}
       if (b.type === 'Narration') showText(list, indent, wrapText(b.props.text || ''));
       else if (b.type === 'Speaker') {
         const p = b.props.portrait && assets[assetKey('portrait', b.props.name, b.props.portrait)];
-        if (p) { pictures.add(p.name); list.push({ code: 231, indent, parameters: [PIC_PORTRAIT, picName(p.name), 0, 0, PORTRAIT.x, PORTRAIT.y, PORTRAIT.scale, PORTRAIT.scale, 255, 0] }); }
+        if (p && p.mask === 'framed' && p.framedFile) { pictures.add(p.framedFile); list.push({ code: 231, indent, parameters: [PIC_PORTRAIT, picName(p.framedFile), 0, 0, FRAMED.x, FRAMED.y, 100, 100, 255, 0] }); }
+        else if (p) { pictures.add(p.name); list.push({ code: 231, indent, parameters: [PIC_PORTRAIT, picName(p.name), 0, 0, PORTRAIT.x, PORTRAIT.y, PORTRAIT.scale, PORTRAIT.scale, 255, 0] }); }
         showText(list, indent, wrapText(b.props.line || ''), b.props.name || '???');
       } else if (b.type === 'ChoiceMenu') {
         const choices = (b.props.choices || []).filter(isEl);
