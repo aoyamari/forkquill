@@ -6,6 +6,10 @@ import { branchKey, assetKey } from './keys.mjs';
 export const VAR_CHOICE = 1;
 export const VAR_DEPTH = 2;
 const PIC_BG = 1, PIC_PORTRAIT = 2;
+// Same VN layout as the live renderer: portraits (360x480 PNG) scaled to 520 px high, bottom-aligned on
+// the right (x = 816 - 390 - 8, y = 624 - 520), face clear of the bottom message window; choices on the left.
+const PORTRAIT = { x: 418, y: 104, scale: 108 };
+const CHOICE_POSITION_LEFT = 0;
 
 const isEl = (n) => n && n.type === 'element';
 const esc = (s) => String(s).replace(/\\/g, '\\\\');
@@ -82,12 +86,12 @@ export function buildEventList({ story, recordings, parse, evaluate, assets = {}
       if (b.type === 'Narration') showText(list, indent, wrapText(b.props.text || ''));
       else if (b.type === 'Speaker') {
         const p = b.props.portrait && assets[assetKey('portrait', b.props.name, b.props.portrait)];
-        if (p) { pictures.add(p.name); list.push({ code: 231, indent, parameters: [PIC_PORTRAIT, picName(p.name), 0, 0, 450, 64, 100, 100, 255, 0] }); }
+        if (p) { pictures.add(p.name); list.push({ code: 231, indent, parameters: [PIC_PORTRAIT, picName(p.name), 0, 0, PORTRAIT.x, PORTRAIT.y, PORTRAIT.scale, PORTRAIT.scale, 255, 0] }); }
         showText(list, indent, wrapText(b.props.line || ''), b.props.name || '???');
       } else if (b.type === 'ChoiceMenu') {
         const choices = (b.props.choices || []).filter(isEl);
         showText(list, indent, wrapText(b.props.prompt || ''));
-        list.push({ code: 102, indent, parameters: [choices.map((c) => String(c.props.label || '')), -1, 0, 2, 0] });
+        list.push({ code: 102, indent, parameters: [choices.map((c) => String(c.props.label || '')), -1, 0, CHOICE_POSITION_LEFT, 0] });
         choices.forEach((c, j) => {
           const label = String(c.props.label || '');
           list.push({ code: 402, indent, parameters: [j, label] });

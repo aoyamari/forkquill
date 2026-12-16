@@ -10,7 +10,7 @@
   };
   var css = [
     '#fq-writer{position:fixed;top:0;left:0;bottom:0;width:300px;overflow:auto;z-index:20;background:#12131a;color:#e6e6ee;font:13px/1.4 GameFont,sans-serif;padding:12px;box-sizing:border-box;border-right:1px solid #2a2c38}',
-    '#fq-writer.fq-hidden{transform:translateX(-288px)}',
+    '#fq-writer.fq-hidden{transform:translateX(-300px);overflow:visible;border:0}',
     '#fq-writer h1{font-size:18px;margin:0 0 2px}#fq-writer h2{font-size:13px;margin:14px 0 4px;color:#9fa3c0;text-transform:uppercase;letter-spacing:.05em}',
     '#fq-writer textarea,#fq-writer input{width:100%;box-sizing:border-box;background:#1c1e28;color:#fff;border:1px solid #333649;border-radius:4px;padding:5px;font:inherit}',
     '#fq-writer textarea{height:70px;resize:vertical}',
@@ -20,7 +20,8 @@
     '#fq-writer .fq-note{color:#9fa3c0;font-size:12px}#fq-writer .fq-credit{color:#f0c674;font-size:12px;margin-top:10px}',
     '#fq-writer ol{padding-left:18px;margin:4px 0}#fq-writer li{margin:2px 0;color:#cfd2e6}',
     'body.fq-with-writer #GameCanvas,body.fq-with-writer #GameVideo,body.fq-with-writer #UpperCanvas,body.fq-with-writer #ErrorPrinter{left:300px!important}',
-    '#fq-toggle{position:absolute;top:6px;right:-2px;width:14px;padding:0!important;background:none!important;color:#9fa3c0!important}',
+    '#fq-toggle{position:absolute;top:6px;right:2px;width:16px;padding:0!important;background:none!important;color:#9fa3c0!important}',
+    '#fq-writer.fq-hidden #fq-toggle{top:84px;right:-20px;width:20px;height:40px;background:#12131a!important;border-radius:0 4px 4px 0!important;margin:0}',
   ].join('\n');
 
   var state = { mode: 'recorded', health: null, story: null };
@@ -54,7 +55,7 @@
     ui.btnStart = el('button', { text: 'Start story', onclick: start });
     ui.btnExport = el('button', { text: 'Export to RPG Maker MV', onclick: exportMV });
     var panel = el('div', { id: 'fq-writer' }, [
-      el('button', { id: 'fq-toggle', text: '<', title: 'Hide / show the writer panel', onclick: function () { panel.classList.toggle('fq-hidden'); document.body.classList.toggle('fq-with-writer'); } }),
+      el('button', { id: 'fq-toggle', text: '\u2194', title: 'Hide / show the writer panel', onclick: function () { panel.classList.toggle('fq-hidden'); document.body.classList.toggle('fq-with-writer'); } }),
       el('h1', { text: 'Forkquill' }),
       el('div', { class: 'fq-note', text: 'OpenUI Lang scenes, streamed into native RPG Maker MV windows.' }),
       ui.mode,

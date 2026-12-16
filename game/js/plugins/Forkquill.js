@@ -47,6 +47,25 @@
   var VAR_DEPTH = Number(params.depthVariable || 2);
   var AUTO_FRAMES = Number(params.autoAdvanceFrames || 75);
   var PIC_BG = 1, PIC_PORTRAIT = 2;
+
+  // Standard VN layout (816x624): status bar on top, message window at the bottom (4 lines, full width),
+  // portrait bottom-aligned on the right so only its lower body sits behind the message window, and the
+  // choice list above the message window on the side opposite the portrait (centered when no portrait).
+  var LAYOUT = {
+    statusH: 72,                       // Window_FQStatus height
+    msgH: function () { return 4 * 36 + 18 * 2; }, // Window_Message: 4 lines x lineHeight 36 + padding 18 (MV defaults)
+    msgTop: function () { return Graphics.boxHeight - LAYOUT.msgH(); },
+    portraitH: 520, faceShare: 0.45, margin: 8,
+  };
+  // Portrait placement: face (top 45%) fully between the status bar and the message window.
+  function portraitFit(w, h) {
+    var top = LAYOUT.statusH + LAYOUT.margin, bottom = Graphics.boxHeight;
+    var H = Math.min(LAYOUT.portraitH, bottom - top);
+    var minH = (bottom - LAYOUT.msgTop() + LAYOUT.margin) / (1 - LAYOUT.faceShare);
+    H = Math.max(H, minH);
+    var s = H / h;
+    return { scale: s, x: Graphics.boxWidth - w * s - LAYOUT.margin, y: bottom - h * s };
+  }
   var TOOL_CREDIT = 'minimax /v1/image_generation';
   var query = new URLSearchParams(location.search);
   var core = function () { return window.Forkquill.core; };
@@ -320,6 +339,8 @@
     if (waiting && this.writingMarked !== this.depth) { this.writingMarked = this.depth; this.mark('writing-indicator', {}); }
     if (!$gameMessage.isBusy() && this.queue.length) {
       var page = this.queue.shift();
+      $gameMessage.setPositionType(2); // bottom, full width
+      $gameMessage.setBackground(0);
       page.lines.forEach(function (l) { $gameMessage.add(l); });
       if (page.portrait) this.showPortrait(page.portrait);
       this.mark('page', { left: this.queue.length });
@@ -399,10 +420,7 @@
   Director.prototype.showPortrait = function (holder) {
     holder.wantShow = true;
     if (!holder.ready || holder.depth !== this.depth) return;
-    fitPicture(PIC_PORTRAIT, holder.data.name, function (w, h) {
-      var s = Math.min(440 / h, 1.2);
-      return { scale: s, x: Graphics.width - w * s - 20, y: Graphics.height - 180 - h * s + 60 };
-    }, 24);
+    fitPicture(PIC_PORTRAIT, holder.data.name, portraitFit, 24);
     this.mark('portrait-shown', { name: holder.data.name, source: holder.data.source });
   };
 
@@ -424,6 +442,17 @@
   // ---------------------------------------------------------------------------
   // Native windows
   // ---------------------------------------------------------------------------
+  // Screen rect of the portrait sprite (Picture #2) once its bitmap is loaded, else null.
+  function portraitRect() {
+    var sc = SceneManager._scene, set = sc && sc._spriteset;
+    var pic = $gameScreen.picture(PIC_PORTRAIT);
+    if (!set || !pic || !pic.name()) return null;
+    var sp = set._pictureContainer.children.filter(function (c) { return c._pictureId === PIC_PORTRAIT; })[0];
+    if (!sp || !sp.bitmap || !sp.bitmap.isReady() || !sp.bitmap.width) return null;
+    return { x: pic.x(), y: pic.y(), width: sp.bitmap.width * pic.scaleX() / 100, height: sp.bitmap.height * pic.scaleY() / 100 };
+  }
+  window.ForkquillLayout = { portraitRect: portraitRect, LAYOUT: LAYOUT };
+
   function fqWindows() { var s = SceneManager._scene; return (s && s._fq) || {}; }
 
   // "Writing the scene…" during time-to-first-token.
@@ -432,7 +461,7 @@
   Window_FQWriting.prototype.constructor = Window_FQWriting;
   Window_FQWriting.prototype.initialize = function () {
     var w = 360, h = this.fittingHeight(1);
-    Window_Base.prototype.initialize.call(this, (Graphics.boxWidth - w) / 2, Graphics.boxHeight - 180 - h - 8, w, h);
+    Window_Base.prototype.initialize.call(this, (Graphics.boxWidth - w) / 2, LAYOUT.msgTop() - h - LAYOUT.margin, w, h);
     this.openness = 0; this._sec = -2;
   };
   Window_FQWriting.prototype.setWaiting = function (sec) {
@@ -462,7 +491,7 @@
   // Width wanted for the prompt on one line (capped by the caller).
   Window_FQPrompt.prototype.wantWidth = function () { return textWidth(this._prompt || '') + this.padding * 2 + this.textPadding() * 2 + 8; };
   Window_FQPrompt.prototype.fitTo = function (x, width, bottom) {
-    var lines = wrap(this._prompt || '', width - this.padding * 2 - this.textPadding() * 2).slice(0, 3);
+    var lines = wrap(this._prompt || '', width - this.padding * 2 - this.textPadding() * 2).slice(0, 4);
     this.move(x, bottom - this.fittingHeight(Math.max(1, lines.length)), width, this.fittingHeight(Math.max(1, lines.length)));
     this.createContents();
     this.redraw();
@@ -470,7 +499,7 @@
   Window_FQPrompt.prototype.redraw = function () {
     if (!this.contents) return;
     this.contents.clear();
-    var lines = wrap(this._prompt || '', this.contentsWidth() - this.textPadding() * 2).slice(0, 3);
+    var lines = wrap(this._prompt || '', this.contentsWidth() - this.textPadding() * 2).slice(0, 4);
     lines.forEach(function (l, i) { this.drawTextEx('\\C[16]' + escapeMV(l), this.textPadding(), i * this.lineHeight()); }, this);
   };
 
@@ -501,12 +530,14 @@
     var maxW = 0, pw = fqWindows().prompt;
     this._fqItems.forEach(function (it) { maxW = Math.max(maxW, this.textWidth(it.label)); }, this);
     var want = Math.max(300, maxW + this.padding * 2 + this.textPadding() * 2 + 8, pw ? Math.min(pw.wantWidth(), 560) : 0);
-    this._width = Math.min(Graphics.boxWidth - 40, want);
+    var pr = portraitRect();
+    this._side = pr ? 'left' : 'center';
+    var maxWidth = pr ? pr.x - LAYOUT.margin * 2 : Graphics.boxWidth - 40;
+    this._width = Math.min(maxWidth, want);
     this.width = this._width;
     this.height = this.windowHeight();
-    this.x = Graphics.boxWidth - this.width;
-    this.y = Graphics.boxHeight - 180 - this.height;
-    var pw = fqWindows().prompt;
+    this.x = pr ? LAYOUT.margin : Math.round((Graphics.boxWidth - this.width) / 2);
+    this.y = LAYOUT.msgTop() - this.height;
     if (pw) pw.fitTo(this.x, this.width, this.y);
     this.createContents();
   };
@@ -521,6 +552,11 @@
   Window_FQChoices.prototype.openFor = function (d) {
     this.refreshFrom(d);
     this.open(); fqWindows().prompt.open();
+  };
+  // Re-place the menu when a portrait appears or disappears (art can arrive after the menu opened).
+  Window_FQChoices.prototype.update = function () {
+    Window_Command.prototype.update.call(this);
+    if (this._fqItems && this._fqItems.length && (portraitRect() ? 'left' : 'center') !== this._side) { this.layout(); this.refresh(); }
   };
   Window_FQChoices.prototype.updateState = function (d) {
     var wasLive = this._live;

@@ -17,7 +17,7 @@ const LIMIT = mode === 'fixture' ? 40000 : 120000;
 mkdirSync(out, { recursive: true });
 
 const browser = await chromium.launch({ executablePath: CHROME, args: ['--no-sandbox'] });
-const page = await browser.newPage({ viewport: { width: 1120, height: 640 }, deviceScaleFactor: 1, acceptDownloads: true });
+const page = await browser.newPage({ viewport: { width: Number(process.env.VW || 816), height: Number(process.env.VH || 624) }, deviceScaleFactor: 1, acceptDownloads: true });
 const errors = [];
 page.on('pageerror', (e) => errors.push(String(e)));
 page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
@@ -33,8 +33,37 @@ const state = () => page.evaluate(() => {
     writingOpen: !!(w && w.writing.isOpen()), var1: $gameVariables.value(1), var2: $gameVariables.value(2),
     switchNames: $dataSystem.switches.slice(1, 8), switches: [1, 2, 3, 4, 5, 6, 7].map((i) => $gameSwitches.value(i)),
     pictures: [1, 2].map((i) => $gameScreen.picture(i) && $gameScreen.picture(i).name()),
+    msgOpen: !!(mw && mw.openness > 0), layout: layoutCheck(),
   };
+  // Layout check: no window may cover the portrait's face (top 45% of the sprite); the face must sit
+  // between the status bar and the message window; the status bar must not touch the portrait at all.
+  function layoutCheck() {
+    const pr = window.ForkquillLayout && ForkquillLayout.portraitRect();
+    const pic = $gameScreen.picture(2);
+    if (!pr || !pic || pic.opacity() < 1) return { portrait: false, violations: [] };
+    const face = { x: pr.x, y: pr.y, width: pr.width, height: pr.height * 0.45 };
+    const hit = (a, b) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+    const rect = (win) => ({ x: win.x, y: win.y, width: win.width, height: win.height });
+    const v = [];
+    const wins = { status: w.status, writing: w.writing, prompt: w.prompt, choices: w.choices, message: mw };
+    for (const [name, win] of Object.entries(wins)) {
+      if (!win || (name !== 'status' && win.openness <= 0)) continue;
+      if (hit(rect(win), face)) v.push(`${name} covers face`);
+    }
+    if (hit(rect(w.status), pr)) v.push('status bar overlaps portrait');
+    const msgTop = Graphics.boxHeight - 180;
+    if (face.y + face.height > msgTop) v.push('face goes under the message window area');
+    if (pr.y < w.status.y + w.status.height) v.push('head under the status bar');
+    if (mw && (mw.y !== msgTop || mw.width !== Graphics.boxWidth)) v.push(`message window not at bottom/full width (y=${mw.y}, w=${mw.width})`);
+    return { portrait: true, face, violations: v, rects: Object.fromEntries(Object.entries(wins).filter(([, x]) => x).map(([n, x]) => [n, [x.x, x.y, x.width, x.height, x.openness]])) };
+  }
 });
+const layoutLog = { samples: 0, withPortrait: 0, violations: [] };
+function noteLayout(s, label) {
+  layoutLog.samples++;
+  if (s.layout.portrait) layoutLog.withPortrait++;
+  for (const v of s.layout.violations) if (layoutLog.violations.length < 20) layoutLog.violations.push(`${label}: ${v} ${JSON.stringify(s.layout.rects)}`);
+}
 const shot = (n) => page.screenshot({ path: `${out}/${prefix}${n}.png` });
 const report = { mode, branches: [], shots: [] };
 
@@ -48,8 +77,13 @@ let ttfbShot = false;
 async function playBranch(label) {
   const t0 = Date.now();
   let s, midShot = false, pageShots = 0;
+  const shots = {};
   while (Date.now() - t0 < LIMIT) {
     s = await state();
+    noteLayout(s, label);
+    if (s.msgOpen && !s.layout.portrait && !s.menuOpen && !shots.narration) { shots.narration = true; await shot(`${label}-layout-narration`); }
+    if (s.msgOpen && s.layout.portrait && !shots.speaker) { shots.speaker = true; await shot(`${label}-layout-speaker-portrait`); }
+    if (s.menuActive && s.layout.portrait && !shots.menu) { shots.menu = true; await shot(`${label}-layout-choices-portrait`); }
     if (s.writingOpen && !ttfbShot) { ttfbShot = true; await shot(`${label}-writing-indicator`); }
     if (s.menuOpen && s.streaming && !midShot) { midShot = true; await shot(`${label}-choices-while-streaming`); }
     if (s.pause && pageShots < 2) { pageShots++; await shot(`${label}-page${pageShots}`); }
@@ -58,6 +92,10 @@ async function playBranch(label) {
     await page.waitForTimeout(40);
   }
   await page.waitForTimeout(400);
+  // menus can become active before the portrait finishes loading: give the art a moment, then sample again
+  for (let i = 0; i < 40 && !(await state()).layout.portrait; i++) await page.waitForTimeout(100);
+  const fin = await state(); noteLayout(fin, label);
+  if (fin.menuActive && fin.layout.portrait && !shots.menu) { shots.menu = true; await shot(`${label}-layout-choices-portrait`); }
   await shot(`${label}-choices-final`);
   return s;
 }
@@ -80,6 +118,20 @@ const b2 = report.branches[1].final;
 await page.waitForFunction(() => { const d = window.$fq; const asked = Object.keys(d.assets).length; const got = d.log.filter((e) => e.type === 'asset' || e.type === 'asset-error').length; return got >= asked; }, null, { timeout: 150000 }).catch(() => {});
 await page.waitForTimeout(1500);
 await shot('final-art');
+// Negative control: put the choice window on the portrait's face; the layout check must flag it.
+const negative = await page.evaluate(() => {
+  const w = SceneManager._scene._fq, pr = ForkquillLayout.portraitRect();
+  if (!pr) return null;
+  const saved = [w.choices.x, w.choices.y, w.choices.openness];
+  w.choices.x = pr.x; w.choices.y = pr.y + 10; w.choices.openness = 255;
+  return saved;
+});
+let layoutCheckDetectsOverlap = null;
+if (negative) {
+  const s = await state();
+  layoutCheckDetectsOverlap = s.layout.violations.some((v) => v.startsWith('choices covers face'));
+  await page.evaluate((saved) => { const c = SceneManager._scene._fq.choices; c.x = saved[0]; c.y = saved[1]; c.openness = saved[2]; }, negative);
+}
 report.log = await page.evaluate(() => window.$fq.log);
 report.errors = errors;
 
@@ -98,6 +150,8 @@ const checks = {
   streamMs: [0, 1].map((d) => { const c = first('first-chunk', d), e = first('stream-end', d); return c && e ? e.t - c.t : null; }),
   chunks: [0, 1].map((d) => { const e = first('stream-end', d); return e ? e.chunks : null; }),
   assets: L.filter((e) => e.type === 'asset').map((e) => [e.kind, e.source, e.ms, e.ref ? 'ref' : '']),
+  layout: layoutLog,
+  layoutCheckDetectsOverlap,
   backgroundShown: L.some((e) => e.type === 'background-shown' && e.source !== 'placeholder'),
   source: [b1.sourceLabel, b2.sourceLabel],
   errors,
@@ -106,6 +160,6 @@ report.checks = checks;
 writeFileSync(`${out}/${prefix}report.json`, JSON.stringify(report, null, 1));
 console.log(JSON.stringify(checks, null, 1));
 await browser.close();
-const pass = checks.writingIndicatorBeforeFirstChunk && checks.menuOpenedWhileStreaming && checks.pickRoundTrip && errors.length === 0;
+const pass = layoutLog.violations.length === 0 && layoutCheckDetectsOverlap !== false && checks.writingIndicatorBeforeFirstChunk && checks.menuOpenedWhileStreaming && checks.pickRoundTrip && errors.length === 0;
 console.log(pass ? 'E2E PASS' : 'E2E FAIL');
 process.exit(pass ? 0 : 1);
