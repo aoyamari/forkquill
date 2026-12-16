@@ -87,10 +87,11 @@ and switches. The writer panel's export button downloads the same CommonEvents.j
 
 - Tool: `minimax /v1/image_generation`, image-01, 3:4 portraits and 4:3 backgrounds. Price from
   `/v1/inspect`: $0.0035 per image.
-- Real spend, read from the run responses (`cost.value`) in `cache/monid-ledger.json`: **22 runs,
-  $0.0735 in total**. That is 9 runs ($0.028) for the spike and 13 runs ($0.0455) to build the demo
-  story. One provider error (HTTP 502 inside a COMPLETED run) was not billed and was retried once
-  automatically. Wallet after the build: $0.9265.
+- Real spend, read from the run responses (`cost.value`) in `cache/monid-ledger.json`: **26 runs,
+  $0.0875 in total**. That is 9 runs ($0.028) for the spike and 17 runs ($0.0595) to build the demo
+  story and the final live test. One provider error (HTTP 502 inside a COMPLETED run) was not
+  billed and was retried once automatically. Wallet balance after the build: $0.9125 (from
+  `/v1/wallet/balance`).
 - Latency: 19.9–27.8 s per image. To hide it, Forkquill asks for the background the moment the root
   line parses, shows a placeholder, and fades the art in. "Prepare cast art" generates portraits
   before you play.
