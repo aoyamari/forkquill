@@ -1,0 +1,241 @@
+{
+  "provider": "minimax",
+  "providerName": "MiniMax",
+  "endpoint": "/v1/image_generation",
+  "description": "Generate images from text or a reference portrait with MiniMax image-01 / image-01-live (text-to-image and image-to-image).",
+  "summary": "Generate images with MiniMax from a text prompt (text-to-image), or from a reference character portrait for portrait-consistent results (image-to-image, models image-01 and image-01-live). Produce one or several images per run.",
+  "method": "POST",
+  "input": {
+    "body": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "model": {
+              "type": "string",
+              "const": "image-01",
+              "description": "Image model."
+            },
+            "prompt": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1500,
+              "description": "Text description of the image (max 1500). Required."
+            },
+            "aspect_ratio": {
+              "default": "1:1",
+              "description": "Aspect ratio. Takes priority over width/height if both given.",
+              "type": "string",
+              "enum": [
+                "1:1",
+                "16:9",
+                "4:3",
+                "3:2",
+                "2:3",
+                "3:4",
+                "9:16",
+                "21:9"
+              ]
+            },
+            "response_format": {
+              "default": "url",
+              "description": "'url' links expire in 24h; 'base64' is inline (no expiry).",
+              "type": "string",
+              "enum": [
+                "url",
+                "base64"
+              ]
+            },
+            "seed": {
+              "description": "Random seed for reproducible images.",
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
+            "n": {
+              "default": 1,
+              "description": "Number of images to generate (1-9). Drives the per-result charge.",
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9
+            },
+            "prompt_optimizer": {
+              "default": false,
+              "description": "Enable automatic prompt optimization.",
+              "type": "boolean"
+            },
+            "subject_reference": {
+              "description": "Optional subject reference — supply for image-to-image.",
+              "minItems": 1,
+              "maxItems": 1,
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "const": "character",
+                    "description": "Subject type. Only `character` (portrait) is supported."
+                  },
+                  "image_file": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "Reference image: public URL or base64 data URL (data:image/jpeg;base64,...). JPG/JPEG/PNG, <10MB. A single front-facing portrait works best."
+                  }
+                },
+                "required": [
+                  "type",
+                  "image_file"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "width": {
+              "description": "Width px (image-01 only; set with height, divisible by 8).",
+              "type": "integer",
+              "minimum": 512,
+              "maximum": 2048
+            },
+            "height": {
+              "description": "Height px (image-01 only; set with width, divisible by 8).",
+              "type": "integer",
+              "minimum": 512,
+              "maximum": 2048
+            }
+          },
+          "required": [
+            "model",
+            "prompt"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "model": {
+              "type": "string",
+              "const": "image-01-live",
+              "description": "Image-to-image (portrait) model."
+            },
+            "prompt": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1500,
+              "description": "Text description of the image (max 1500). Required."
+            },
+            "aspect_ratio": {
+              "default": "1:1",
+              "description": "Aspect ratio. Takes priority over width/height if both given.",
+              "type": "string",
+              "enum": [
+                "1:1",
+                "16:9",
+                "4:3",
+                "3:2",
+                "2:3",
+                "3:4",
+                "9:16",
+                "21:9"
+              ]
+            },
+            "response_format": {
+              "default": "url",
+              "description": "'url' links expire in 24h; 'base64' is inline (no expiry).",
+              "type": "string",
+              "enum": [
+                "url",
+                "base64"
+              ]
+            },
+            "seed": {
+              "description": "Random seed for reproducible images.",
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
+            "n": {
+              "default": 1,
+              "description": "Number of images to generate (1-9). Drives the per-result charge.",
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9
+            },
+            "prompt_optimizer": {
+              "default": false,
+              "description": "Enable automatic prompt optimization.",
+              "type": "boolean"
+            },
+            "subject_reference": {
+              "minItems": 1,
+              "maxItems": 1,
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "const": "character",
+                    "description": "Subject type. Only `character` (portrait) is supported."
+                  },
+                  "image_file": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "Reference image: public URL or base64 data URL (data:image/jpeg;base64,...). JPG/JPEG/PNG, <10MB. A single front-facing portrait works best."
+                  }
+                },
+                "required": [
+                  "type",
+                  "image_file"
+                ],
+                "additionalProperties": false
+              },
+              "description": "Subject reference for image-to-image generation."
+            }
+          },
+          "required": [
+            "model",
+            "prompt",
+            "subject_reference"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "bodyType": "json"
+  },
+  "price": {
+    "type": "PER_RESULT",
+    "amount": {
+      "value": 0.0035,
+      "currency": "USD"
+    },
+    "notes": [
+      "PER_RESULT $0.0035 per generated image, independent of mode or model.",
+      "Images blocked for content safety are not charged."
+    ]
+  },
+  "docUrl": "https://platform.minimax.io/docs/api-reference/image-generation-i2i",
+  "notes": [
+    "Generation takes tens of seconds.",
+    "Images are returned as CDN URLs that EXPIRE after 24h — download promptly; base64 output is returned inline (no expiry)."
+  ],
+  "tags": [
+    "no-markup"
+  ],
+  "categories": [
+    "image-generation",
+    "minimax"
+  ],
+  "metrics": {
+    "status": "stable",
+    "runTimeMs": {
+      "p50": 18588,
+      "p95": 20958
+    }
+  },
+  "hints": {
+    "find other endpoints": "curl -X POST https://api.monid.ai/v1/discover -H 'Authorization: Bearer <API_KEY>' -H 'Content-Type: application/json' -d '{\"query\":\"<QUERY>\"}'",
+    "run this endpoint": "curl -X POST https://api.monid.ai/v1/run -H 'Authorization: Bearer <API_KEY>' -H 'Content-Type: application/json' -d '{\"provider\":\"minimax\",\"endpoint\":\"/v1/image_generation\",\"input\":{\"body\":<BODY>,\"queryParams\":<QUERY_PARAMS>,\"pathParams\":<PATH_PARAMS>}}'"
+  }
+}

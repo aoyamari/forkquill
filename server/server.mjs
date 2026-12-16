@@ -7,7 +7,7 @@ import { readFileSync, existsSync, readdirSync, writeFileSync, mkdirSync, statSy
 import { join, extname, normalize } from 'node:path';
 import { homedir } from 'node:os';
 import { library } from '../src/library.mjs';
-import { Monid, hashOf, findImage } from './monid.mjs';
+import { Monid, hashOf, findImage, imageInput, IMAGE_TOOL } from './monid.mjs';
 
 const ROOT = new URL('..', import.meta.url).pathname;
 const GAME = join(ROOT, 'game');
@@ -29,7 +29,7 @@ if (existsSync(cfgDir)) {
 const key = (n) => process.env[n] || keys[n] || '';
 const MODEL = key('OPENUI_MODEL') || 'google/gemini-4-hydrogen-free';
 
-const monid = new Monid({ apiKey: key('MONID_API_KEY'), ledgerPath: join(CACHE, 'monid-ledger.json'), capUsd: 3 });
+const monid = new Monid({ apiKey: key('MONID_API_KEY'), ledgerPath: join(CACHE, 'monid-ledger.json'), capUsd: Number(process.env.MONID_CAP_USD || 3) });
 const stats = { monidRunCalls: 0, monidCacheHits: 0, placeholders: 0, scenes: [] };
 
 function providerFor(req, url) {
@@ -76,6 +76,23 @@ async function streamReplay(body, res) {
   res.end();
 }
 
+// Replays a recorded real model answer with its recorded chunk timing (0 model calls).
+async function streamRecorded(body, res) {
+  const h = hashOf({ provider: 'openui', model: MODEL, msg: userMessage(body) });
+  const f = join(CACHE, 'scenes', `${h}.oui`);
+  if (!existsSync(f)) { res.writeHead(404).end(`no recording ${h}`); return; }
+  const text = readFileSync(f, 'utf8');
+  const meta = JSON.parse(readFileSync(join(CACHE, 'scenes', `${h}.json`), 'utf8'));
+  res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8', 'X-Source': `recorded:${meta.model}:${h}`, 'Cache-Control': 'no-store' });
+  let pos = 0, last = 0;
+  for (const [ms, n] of meta.timing) {
+    await new Promise((r) => setTimeout(r, ms - last)); last = ms;
+    if (res.destroyed) return;
+    res.write(text.slice(pos, pos + n)); pos += n;
+  }
+  res.end(text.slice(pos));
+}
+
 async function streamLLM(provider, body, res) {
   const cfg = provider === 'openui'
     ? { url: 'https://api.thesys.dev/v1/chat/completions', key: key('THESYS_API_KEY'), model: MODEL }
@@ -89,6 +106,7 @@ async function streamLLM(provider, body, res) {
   if (!up.ok) { res.writeHead(502).end(`${provider} HTTP ${up.status}`); return; }
   res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8', 'X-Source': `${provider}:${cfg.model}`, 'Cache-Control': 'no-store' });
   let buf = '', all = '';
+  const t0 = Date.now(), timing = []; // [ms since request, chars] per chunk written
   const dec = new TextDecoder();
   for await (const chunk of up.body) {
     buf += dec.decode(chunk, { stream: true });
@@ -102,49 +120,55 @@ async function streamLLM(provider, body, res) {
         const j = JSON.parse(data);
         if (j.error) { res.write(`\nerr = Narration("Model error: ${String(j.error.message || '').replace(/"/g, "'")}")\n`); continue; }
         const t = j.choices?.[0]?.delta?.content;
-        if (t) { all += t; res.write(t); }
+        if (t) { all += t; timing.push([Date.now() - t0, t.length]); res.write(t); }
       } catch { /* partial SSE line */ }
     }
   }
   // Record real model output so the demo can replay it without new calls.
   mkdirSync(join(CACHE, 'scenes'), { recursive: true });
-  writeFileSync(join(CACHE, 'scenes', `${hashOf({ provider, model: cfg.model, msg: userMessage(body) })}.oui`), all);
+  const h = hashOf({ provider, model: cfg.model, msg: userMessage(body) });
+  writeFileSync(join(CACHE, 'scenes', `${h}.oui`), all);
+  writeFileSync(join(CACHE, 'scenes', `${h}.json`), JSON.stringify({ provider, model: cfg.model, user: userMessage(body), ttfbMs: timing[0]?.[0] ?? null, totalMs: Date.now() - t0, chunks: timing.length, chars: all.length, timing }, null, 1));
+  stats.lastLLM = { provider, model: cfg.model, hash: h, ttfbMs: timing[0]?.[0] ?? null, totalMs: Date.now() - t0, chunks: timing.length, chars: all.length };
   res.end();
 }
 
 // ---- assets via Monid ----
-const IMAGE_TOOL = { provider: 'minimax', endpoint: '/v1/image_generation', estimateUsd: 0.0035 };
 const manifestPath = join(CACHE, 'assets.json');
 const manifest = () => (existsSync(manifestPath) ? JSON.parse(readFileSync(manifestPath, 'utf8')) : {});
+const inflight = new Map(); // hash -> promise, so one prompt never triggers two paid runs
 
 async function asset(body) {
   const kind = body.kind === 'background' ? 'background' : 'portrait';
   const prompt = String(body.prompt || '').slice(0, 400);
-  const style = kind === 'portrait'
-    ? 'visual novel character bust portrait, upper body, facing viewer, soft painterly anime style, plain dark background'
-    : 'visual novel background, wide establishing shot, no people, soft painterly style';
-  const input = { model: 'image-01', prompt: `${prompt}. ${style}`, aspect_ratio: kind === 'portrait' ? '3:4' : '4:3', response_format: 'url', n: 1 };
-  const h = hashOf({ ...IMAGE_TOOL, input });
+  const input = imageInput(kind, prompt);
+  const h = hashOf({ provider: IMAGE_TOOL.provider, endpoint: IMAGE_TOOL.endpoint, input });
   const name = `gen_${h}`;
   const dir = 'img/pictures';
   const file = join(GAME, dir, `${name}.png`);
-  const m = manifest();
-  if (existsSync(file) && m[h]) { stats.monidCacheHits++; return { name, kind, source: 'cache', tool: `${IMAGE_TOOL.provider} ${IMAGE_TOOL.endpoint}`, hash: h }; }
+  const tool = `${IMAGE_TOOL.provider} ${IMAGE_TOOL.endpoint}`;
+  if (existsSync(file) && manifest()[h]) { stats.monidCacheHits++; return { name, kind, source: 'cache', tool, hash: h }; }
+  if (inflight.has(h)) { stats.monidCacheHits++; return { ...(await inflight.get(h)), source: 'cache' }; }
   if (!monid.enabled) {
     stats.placeholders++;
     return { name: kind === 'portrait' ? 'placeholder_portrait' : 'placeholder_gate', kind, source: 'placeholder', reason: 'MONID_API_KEY not set', tool: null, hash: h };
   }
-  const out = await monid.run(IMAGE_TOOL.provider, IMAGE_TOOL.endpoint, input, { estimateUsd: IMAGE_TOOL.estimateUsd });
-  stats.monidRunCalls++;
-  const img = findImage(out.output ?? out);
-  if (!img) throw new Error('Monid output had no image');
-  const bytes = img.b64 ? Buffer.from(img.b64, 'base64') : Buffer.from(await (await fetch(img.url)).arrayBuffer());
-  mkdirSync(join(GAME, dir), { recursive: true });
-  writeFileSync(file, bytes);
-  m[h] = { kind, prompt, tool: `${IMAGE_TOOL.provider} ${IMAGE_TOOL.endpoint}`, runId: out.runId, file: `${dir}/${name}.png`, at: new Date().toISOString() };
-  mkdirSync(CACHE, { recursive: true });
-  writeFileSync(manifestPath, JSON.stringify(m, null, 2));
-  return { name, kind, source: 'monid', tool: m[h].tool, hash: h };
+  const job = (async () => {
+    const out = await monid.run(IMAGE_TOOL.provider, IMAGE_TOOL.endpoint, input, { estimateUsd: IMAGE_TOOL.estimateUsd });
+    stats.monidRunCalls++;
+    const img = findImage(out.output ?? out);
+    if (!img) throw new Error('Monid output had no image');
+    const bytes = img.b64 ? Buffer.from(img.b64, 'base64') : Buffer.from(await (await fetch(img.url)).arrayBuffer());
+    mkdirSync(join(GAME, dir), { recursive: true });
+    writeFileSync(file, bytes);
+    const m = manifest();
+    m[h] = { kind, prompt, tool, model: input.model, aspect_ratio: input.aspect_ratio, runId: out.runId, file: `${dir}/${name}.png`, bytes: bytes.length, at: new Date().toISOString() };
+    mkdirSync(CACHE, { recursive: true });
+    writeFileSync(manifestPath, JSON.stringify(m, null, 2));
+    return { name, kind, source: 'monid', tool, hash: h };
+  })();
+  inflight.set(h, job);
+  try { return await job; } finally { inflight.delete(h); }
 }
 
 // ---- http ----
@@ -158,7 +182,9 @@ createServer(async (req, res) => {
       const body = await readBody(req);
       const provider = providerFor(req, url);
       stats.scenes.push({ provider, pick: body.pick?.label ?? null });
-      return provider === 'replay' ? await streamReplay(body, res) : await streamLLM(provider, body, res);
+      if (provider === 'replay') return await streamReplay(body, res);
+      if (provider === 'recorded') return await streamRecorded(body, res);
+      return await streamLLM(provider, body, res);
     }
     if (req.method === 'POST' && url.pathname === '/api/asset') {
       const r = await asset(await readBody(req));

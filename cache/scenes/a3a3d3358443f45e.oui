@@ -1,0 +1,8 @@
+root = Scene("Rain at the Lantern Gate", [n1, s1, n2, menu], "an ancient stone gate at night in pouring rain, lit by a single brass lantern swaying in the wind")
+n1 = Narration("Cold rain lashes the cobblestones beneath the crumbling arch. A lone brass lantern sways overhead, casting trembling shadows across the threshold.")
+s1 = Speaker("Watchman Bram", "Halt there, stranger. Nobody passes the Lantern Gate after midnight without showing the Warden's mark.", "a weathered watchman in a dripping oilskin cloak gripping a wooden halberd")
+n2 = Narration("Rainwater pours from the brim of his hood as he shifts his stance, blocking the narrow archway.")
+menu = ChoiceMenu("What do you do?", [c1, c2, c3])
+c1 = Choice("Show the silver seal", @ToAssistant("I reach into my coat and hold up the silver seal.", {flag: "Seal"}))
+c2 = Choice("Offer a pouch of coin", @ToAssistant("I quietly hold out a heavy pouch of silver coins.", {flag: "Bribe"}))
+c3 = Choice("Slip past into the dark", @ToAssistant("I duck under his halberd and sprint into the archway.", {flag: "Flee"}))

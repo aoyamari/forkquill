@@ -1,0 +1,8 @@
+root = Scene("The Lantern Gate", [n1, s1, n2, menu], "an old stone city gate on a rainy night, one glowing brass lantern hanging under the arch")
+n1 = Narration("Cold rain lashes the stone arch of the old lantern gate. After a year away, only one warm flame still burns above the road.")
+s1 = Speaker("Mira", "You finally came back. I told myself I wouldn't let this light go out until you did.", "a weary young lantern keeper with short dark hair, soot on her cheek, and a rain-soaked coat")
+n2 = Narration("Mira sets down her oil can, rainwater dripping from the hem of her coat.")
+menu = ChoiceMenu("How do you answer her?", [c1, c2, c3])
+c1 = Choice("Step under the lantern with her", @ToAssistant("I step under the lantern beside Mira.", {flag: "Warmth"}))
+c2 = Choice("Keep your distance in the rain", @ToAssistant("I keep my distance in the rain.", {flag: "Guarded"}))
+c3 = Choice("Ask why she waited a whole year", @ToAssistant("I ask Mira why she waited a whole year.", {flag: "Questioned"}))

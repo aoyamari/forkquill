@@ -1,0 +1,8 @@
+root = Scene("The Silver Seal", [n1, s1, s2, menu], "heavy rain outside an old stone gatehouse, warm lantern light catching a wet silver seal")
+n1 = Narration("Lantern light catches the wet silver crest. Somewhere inside the gatehouse, a heavy bolt slides back.")
+s1 = Speaker("Gatekeeper", "Only couriers of the Ash Tower carry that mark. Step under the eaves before the storm takes you.", "an older guard in a soaked hooded cloak holding a brass lantern")
+s2 = Speaker("Gatekeeper", "Wait—the crest is cracked down the center. Who gave this to you?", "an older guard squinting suspiciously under a dripping hood")
+menu = ChoiceMenu("How do you answer?", [c1, c2, c3])
+c1 = Choice("Claim you found it on the road", @ToAssistant("I tell him I found the silver seal in the mud outside town.", {flag: "FoundSeal"}))
+c2 = Choice("Name Commander Veyra", @ToAssistant("I whisper Commander Veyra's name and watch his reaction.", {flag: "Veyra"}))
+c3 = Choice("Demand entry without explaining", @ToAssistant("I step forward and demand the gate be opened at once.", {flag: "Demand"}))

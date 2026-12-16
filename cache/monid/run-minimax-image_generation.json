@@ -1,0 +1,49 @@
+{
+  "runId": "01MA00PHKEH1K6JTXQCNM8DHS7",
+  "provider": "minimax",
+  "providerName": "MiniMax",
+  "endpoint": "/v1/image_generation",
+  "tenantId": "main",
+  "status": "COMPLETED",
+  "input": {
+    "body": {
+      "model": "image-01",
+      "prompt": "a tired young lantern keeper with short dark hair and an oil-stained coat. visual novel character bust portrait, upper body, facing viewer, soft painterly anime style, plain dark background",
+      "aspect_ratio": "3:4",
+      "response_format": "base64",
+      "n": 1
+    }
+  },
+  "providerResponse": {
+    "httpStatus": 200
+  },
+  "price": {
+    "type": "PER_RESULT",
+    "amount": {
+      "value": 0.0035,
+      "currency": "USD"
+    },
+    "notes": [
+      "PER_RESULT $0.0035 per generated image, independent of mode or model.",
+      "Images blocked for content safety are not charged."
+    ]
+  },
+  "cost": {
+    "value": 0.0035,
+    "currency": "USD"
+  },
+  "resultCount": 1,
+  "billedUnits": 1,
+  "createdAt": "2026-12-16T18:09:12.790Z",
+  "startedAt": "2026-12-16T18:09:13.134Z",
+  "completedAt": "2026-12-16T18:09:31.040Z",
+  "outputSizeBytes": 192830,
+  "output": {
+    "id": "077206c95b3b8c456d938e0595230c41",
+    "data": {
+      "image_base64": [
+        "/9j/4AAQSkZJRgABAQAAAQABAAD/4QTsRXhpZgAATU0AKgAAAAgABQEaAAUAAAABAAAASgEbAAUAAAAB…(192760 chars)"
+      ]
+    }
+  }
+}

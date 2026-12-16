@@ -7,7 +7,26 @@ import { dirname } from 'node:path';
 const BASE = 'https://api.monid.ai';
 const TERMINAL = ['COMPLETED', 'FAILED', 'BLOCKED', 'STOPPED', 'TIMED_OUT'];
 
-export const hashOf = (obj) => createHash('sha256').update(JSON.stringify(obj)).digest('hex').slice(0, 16);
+// Input for minimax /v1/image_generation, matched to the real inspect schema (cache/monid/inspect-*.json):
+// required {model, prompt<=1500}; aspect_ratio enum; response_format url|base64 (url expires in 24h,
+// base64 does not, so we use base64); n 1..9 drives the per-result charge; additionalProperties: false.
+// subject_reference/image-01-live is not used: the same character prompt already hits the hash cache,
+// so a character keeps one portrait for the whole story.
+export const IMAGE_TOOL = { provider: 'minimax', endpoint: '/v1/image_generation', estimateUsd: 0.0035 };
+export function imageInput(kind, prompt) {
+  const style = kind === 'portrait'
+    ? 'visual novel character bust portrait, upper body, facing viewer, soft painterly anime style, plain dark background'
+    : 'visual novel background, wide establishing shot, no people, soft painterly style';
+  return {
+    model: 'image-01',
+    prompt: `${String(prompt).slice(0, 1200)}. ${style}`,
+    aspect_ratio: kind === 'portrait' ? '3:4' : '4:3',
+    response_format: 'base64',
+    n: 1,
+  };
+}
+
+export const hashOf =(obj) => createHash('sha256').update(JSON.stringify(obj)).digest('hex').slice(0, 16);
 
 export class Monid {
   constructor({ apiKey, ledgerPath, capUsd = 3, fetchImpl = fetch, log = () => {} }) {
@@ -38,6 +57,7 @@ export class Monid {
 
   discover(query) { return this.#req('POST', '/v1/discover', { query }).then((r) => r.json); }
   inspect(provider, endpoint) { return this.#req('POST', '/v1/inspect', { provider, endpoint }).then((r) => r.json); }
+  getRun(runId) { return this.#req('GET', `/v1/runs/${runId}`).then((r) => r.json); }
   balance() { return this.#req('GET', '/v1/wallet/balance').then((r) => r.json); }
 
   ledger() {
@@ -70,25 +90,34 @@ export class Monid {
         json = (await this.#req('GET', `/v1/runs/${runId}`)).json;
       }
     }
-    const costUsd = pickCost(json) ?? estimateUsd;
-    this.#record({ at: new Date().toISOString(), provider, endpoint, runId: json.runId, status: json.status, costUsd, costSource: pickCost(json) == null ? 'estimate' : 'response', ms: Date.now() - t0 });
+    const real = pickCost(json);
+    const providerStatus = json.providerResponse?.httpStatus ?? 200;
+    this.#record({ at: new Date().toISOString(), provider, endpoint, runId: json.runId, status: json.status, providerStatus, billedUnits: json.billedUnits, costUsd: real ?? estimateUsd, costSource: real == null ? 'estimate' : 'response', ms: Date.now() - t0 });
     if (json.status !== 'COMPLETED') throw new Error(`Monid run ${json.status}: ${json.reason ?? ''}`);
+    // A run can be COMPLETED at the Monid level while the upstream provider failed (documented check).
+    if (providerStatus >= 400) {
+      const msg = json.providerResponse?.error?.base_resp?.status_msg || json.providerResponse?.error?.message || '';
+      const err = new Error(`Monid provider error HTTP ${providerStatus}: ${String(msg).slice(0, 160)}`);
+      err.providerStatus = providerStatus; err.runId = json.runId; throw err;
+    }
     return json;
   }
 }
 
-// The exact cost field name is not documented in the public pages we read; try the likely ones.
+// Real run responses carry `cost: {value, currency}` (seen on run 01MA00MXS0BM1VSBSQSH92RAEV);
+// `price` is the list price, not the charge. A cost of 0 is a real value (failed/blocked run).
 function pickCost(json) {
-  for (const k of ['cost', 'costUsd', 'actualCost', 'charged', 'amount', 'price']) {
-    const v = json?.[k] ?? json?.billing?.[k] ?? json?.usage?.[k];
-    const n = typeof v === 'object' && v ? Number(v.amount ?? v.usd ?? v.value) : Number(v);
-    if (Number.isFinite(n) && n > 0) return n;
-  }
-  return null;
+  const v = json?.cost;
+  const n = v && typeof v === 'object' ? Number(v.value) : Number(v);
+  return Number.isFinite(n) ? n : null;
 }
 
 /** Find the first image in a run output: URL, data URL, or base64 field. Returns {url} or {b64}. */
 export function findImage(output) {
+  // Shape seen on real minimax runs: output.data.image_base64[] (base64 JPEG) or output.data.image_urls[].
+  const d = output?.data;
+  if (Array.isArray(d?.image_base64) && d.image_base64[0]) return { b64: d.image_base64[0] };
+  if (Array.isArray(d?.image_urls) && d.image_urls[0]) return { url: d.image_urls[0] };
   const seen = new Set();
   const walk = (v) => {
     if (v == null || seen.has(v)) return null;

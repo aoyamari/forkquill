@@ -251,14 +251,12 @@
     $gameVariables.setValue(VAR_CHOICE, n + 1);
     this.depth++;
     $gameVariables.setValue(VAR_DEPTH, this.depth);
-    if (context && context.flag) {
-      var sid = $dataSystem.switches.indexOf(String(context.flag));
-      if (sid > 0) $gameSwitches.setValue(sid, true);
-    }
+    var sid = context && context.flag ? switchFor(String(context.flag)) : 0;
+    if (sid > 0) $gameSwitches.setValue(sid, true);
     if (this.streaming && this.controller) this.controller.abort();
     var pick = { label: label, message: stepMsg, context: context, index: n };
     this.history.push(pick);
-    this.mark('pick', { index: n, label: label, flag: context && context.flag, variable: $gameVariables.value(VAR_CHOICE) });
+    this.mark('pick', { index: n, label: label, flag: context && context.flag, switchId: sid, variable: $gameVariables.value(VAR_CHOICE) });
     $gameScreen.erasePicture(PIC_PORTRAIT);
     this.request(pick);
   };
@@ -266,8 +264,13 @@
   // --- assets (Monid via server, cached by hash) ---
   Director.prototype.loadAsset = function (kind, prompt) {
     var self = this, k = kind + ':' + prompt;
-    if (this.assets[k]) return this.assets[k];
-    var holder = { kind: kind, prompt: prompt, ready: false, data: null, wantShow: false };
+    var existing = this.assets[k];
+    if (existing) {                               // same prompt reused in a later branch: re-tag + show
+      existing.depth = this.depth; existing.wantShow = false;
+      if (existing.ready && kind === 'background') this.showBackground(existing);
+      return existing;
+    }
+    var holder = { kind: kind, prompt: prompt, ready: false, data: null, wantShow: false, depth: this.depth };
     this.assets[k] = holder;
     fetch(ASSET_ENDPOINT, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ kind: kind, prompt: prompt }) })
       .then(function (r) { return r.json(); })
@@ -275,6 +278,7 @@
         holder.data = data; holder.ready = true;
         self.credit = data.source === 'placeholder' ? 'Art: placeholder (' + data.reason + ')' : 'Art generated with Monid: ' + data.tool + (data.source === 'cache' ? ' (cached)' : '');
         self.mark('asset', { kind: kind, source: data.source, name: data.name });
+        if (holder.depth !== self.depth) { self.mark('asset-stale', { kind: kind, name: data.name }); return; }
         if (kind === 'background') self.showBackground(holder);
         else if (holder.wantShow) self.showPortrait(holder);
       })
@@ -299,13 +303,21 @@
 
   Director.prototype.showPortrait = function (holder) {
     holder.wantShow = true;
-    if (!holder.ready) return;
+    if (!holder.ready || holder.depth !== this.depth) return;
     fitPicture(PIC_PORTRAIT, holder.data.name, function (w, h) {
       var s = Math.min(440 / h, 1.5);
       return { scale: s, x: Graphics.width - w * s - 24, y: Graphics.height - 180 - h * s + 40 };
     });
     this.mark('portrait-shown', { name: holder.data.name, source: holder.data.source });
   };
+
+  // Flag name -> switch id. Named switches from the database win; new flags take the first unnamed slot.
+  function switchFor(flag) {
+    var names = $dataSystem.switches, id = names.indexOf(flag);
+    if (id > 0) return id;
+    for (var i = 1; i < names.length; i++) if (!names[i]) { names[i] = flag; return i; }
+    return 0;
+  }
 
   function currentChoiceWindow() {
     var s = SceneManager._scene;

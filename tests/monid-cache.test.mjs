@@ -32,4 +32,10 @@ await getAsset({ prompt: 'b' }); // 0.007 spent
 await assert.rejects(getAsset({ prompt: 'c' }), /spend cap/); pass++;
 assert.equal(m.ledger().spentUsd, 0.007); pass++;
 assert.deepEqual(findImage({ a: [{ b64_json: 'data:image/png;base64,AAAA' }] }), { b64: 'AAAA' }); pass++;
-console.log(`monid-cache: ${pass}/6 passed`);
+assert.deepEqual(findImage({ data: { image_base64: ['QUJD'] } }), { b64: 'QUJD' }); pass++;
+// Provider failure inside a COMPLETED run must throw and book the real cost (0), not the estimate.
+const failFetch = async (url) => ({ ok: true, status: 200, text: async () => JSON.stringify({ runId: 'f1', status: 'COMPLETED', providerResponse: { httpStatus: 502, error: { base_resp: { status_msg: 'infer error' } } }, cost: { value: 0, currency: 'USD' }, billedUnits: 0, output: null }) });
+const m2 = new Monid({ apiKey: 'test', ledgerPath: mkdtempSync(tmpdir() + '/monid-') + '/l.json', fetchImpl: failFetch });
+await assert.rejects(m2.run('minimax', '/v1/image_generation', {}, { estimateUsd: 0.0035 }), /provider error HTTP 502/); pass++;
+assert.equal(m2.ledger().spentUsd, 0); assert.equal(m2.ledger().runs[0].costSource, 'response'); pass++;
+console.log(`monid-cache: ${pass}/9 passed`);
