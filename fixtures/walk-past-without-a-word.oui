@@ -1,0 +1,6 @@
+root = Scene("Wet Streets", [n1, n2, menu], "empty narrow city street at night in rain, distant orange glow of fire")
+n1 = Narration("Behind you the lantern flickers once, then goes out.")
+n2 = Narration("Somewhere ahead, a bell starts ringing.")
+menu = ChoiceMenu("The bell keeps ringing.", [c1, c2])
+c1 = Choice("Follow the bell", @ToAssistant("I follow the bell.", {flag: "Bell"}))
+c2 = Choice("Go back to the gate", @ToAssistant("I go back to the gate.", {flag: "Return"}))

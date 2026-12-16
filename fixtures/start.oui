@@ -1,0 +1,7 @@
+root = Scene("The Lantern Gate", [n1, s1, menu], "an old stone city gate at night in heavy rain, one warm lantern above the arch")
+n1 = Narration("Rain hammers the old gate. One lantern still burns above the arch.")
+s1 = Speaker("Mira", "You came back. I kept the light on, like I promised.", "a tired young lantern keeper with short dark hair and an oil-stained coat")
+menu = ChoiceMenu("What do you do?", [c1, c2, c3])
+c1 = Choice("Take her hand", @ToAssistant("I take Mira's hand.", {flag: "Trust"}))
+c2 = Choice("Walk past without a word", @ToAssistant("I walk past Mira without a word.", {flag: "Fled"}))
+c3 = Choice("Ask about the fire", @ToAssistant("I ask Mira about the fire.", {flag: "AskedFire"}))

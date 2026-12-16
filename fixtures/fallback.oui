@@ -1,0 +1,4 @@
+root = Scene("Interlude", [n1, menu])
+n1 = Narration("The rain softens. The story waits for your next step.")
+menu = ChoiceMenu("Continue?", [c1])
+c1 = Choice("Return to the gate", @ToAssistant("I return to the gate.", {flag: "Return"}))

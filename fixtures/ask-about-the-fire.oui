@@ -1,0 +1,6 @@
+root = Scene("Ashes", [s1, n1, menu], "an old stone city gate at night in heavy rain, one warm lantern above the arch")
+s1 = Speaker("Mira", "It started in the archive. Someone wanted the old maps gone.", "a tired young lantern keeper with short dark hair and an oil-stained coat")
+n1 = Narration("She looks at the satchel on your shoulder.")
+menu = ChoiceMenu("She knows about the maps.", [c1, c2])
+c1 = Choice("Show her the maps", @ToAssistant("I show Mira the maps.", {flag: "Trust"}))
+c2 = Choice("Lie about the satchel", @ToAssistant("I lie about the satchel.", {flag: "Lie"}))

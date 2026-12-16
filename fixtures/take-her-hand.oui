@@ -1,0 +1,6 @@
+root = Scene("Under the Arch", [n1, s1, menu], "under a stone archway in the rain, lantern light on wet cobblestones")
+n1 = Narration("Her fingers are cold, but she does not let go.")
+s1 = Speaker("Mira", "Then we go in together. The archive is still burning.", "a tired young lantern keeper with short dark hair and an oil-stained coat")
+menu = ChoiceMenu("Where first?", [c1, c2])
+c1 = Choice("Run to the archive", @ToAssistant("We run to the archive.", {flag: "Archive"}))
+c2 = Choice("Wake the watch first", @ToAssistant("We wake the city watch first.", {flag: "Watch"}))
