@@ -6,17 +6,21 @@ import { branchKey, assetKey } from './keys.mjs';
 export const VAR_CHOICE = 1;
 export const VAR_DEPTH = 2;
 const PIC_BG = 1, PIC_PORTRAIT = 2;
-// Same VN layout as the live renderer: portraits (360x480 PNG) scaled to 520 px high, bottom-aligned on
-// the right (x = 816 - 390 - 8, y = 624 - 520), face clear of the bottom message window; choices on the left.
+// Same lean VN layout as the live renderer (window sizes come from the ForkquillLayout plugin shipped with
+// the export): message window 3 lines at the bottom, so a page is the speaker's name + 2 lines or 3 lines
+// of narration; choices compact on the left directly above it; portraits (360x480 cut-outs) scaled to
+// 520 px high, bottom-aligned on the right (x = 816 - 390 - 8, y = 624 - 520), face above the message window.
+// A speaker with no usable cut-out gets no portrait (Erase Picture), never a box.
 const PORTRAIT = { x: 418, y: 104, scale: 108 };
 const CHOICE_POSITION_LEFT = 0;
-// Framed bust fallback: the frame is baked into framedFile (vanilla MV cannot put a picture in a window).
-const FRAMED = { x: 816 - 264 - 8, y: 624 - 180 - 324 };
+export const MSG_ROWS = 3;
+// ~10.3 px per character at 22 px in the game font (Noto Sans): 64 characters stay inside the 780 px line
+export const WRAP = 64;
 
 const isEl = (n) => n && n.type === 'element';
 const esc = (s) => String(s).replace(/\\/g, '\\\\');
 
-function wrapText(text, max = 52) {
+function wrapText(text, max = WRAP) {
   const out = []; let cur = '';
   for (const w of String(text).split(/\s+/).filter(Boolean)) {
     const next = cur ? `${cur} ${w}` : w;
@@ -27,7 +31,7 @@ function wrapText(text, max = 52) {
 }
 
 function showText(list, indent, lines, header) {
-  const per = header ? 3 : 4;
+  const per = header ? MSG_ROWS - 1 : MSG_ROWS;
   for (let i = 0; i < lines.length; i += per) {
     list.push({ code: 101, indent, parameters: ['', 0, 0, 2] });
     if (header) list.push({ code: 401, indent, parameters: [`\\C[6]${esc(header)}\\C[0]`] });
@@ -88,8 +92,8 @@ export function buildEventList({ story, recordings, parse, evaluate, assets = {}
       if (b.type === 'Narration') showText(list, indent, wrapText(b.props.text || ''));
       else if (b.type === 'Speaker') {
         const p = b.props.portrait && assets[assetKey('portrait', b.props.name, b.props.portrait)];
-        if (p && p.mask === 'framed' && p.framedFile) { pictures.add(p.framedFile); list.push({ code: 231, indent, parameters: [PIC_PORTRAIT, picName(p.framedFile), 0, 0, FRAMED.x, FRAMED.y, 100, 100, 255, 0] }); }
-        else if (p) { pictures.add(p.name); list.push({ code: 231, indent, parameters: [PIC_PORTRAIT, picName(p.name), 0, 0, PORTRAIT.x, PORTRAIT.y, PORTRAIT.scale, PORTRAIT.scale, 255, 0] }); }
+        if (p && p.name) { pictures.add(p.name); list.push({ code: 231, indent, parameters: [PIC_PORTRAIT, picName(p.name), 0, 0, PORTRAIT.x, PORTRAIT.y, PORTRAIT.scale, PORTRAIT.scale, 255, 0] }); }
+        else list.push({ code: 235, indent, parameters: [PIC_PORTRAIT] }); // no cut-out: text only
         showText(list, indent, wrapText(b.props.line || ''), b.props.name || '???');
       } else if (b.type === 'ChoiceMenu') {
         const choices = (b.props.choices || []).filter(isEl);

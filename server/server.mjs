@@ -11,7 +11,7 @@ import { branchKey, storyKey, assetKey } from '../src/keys.mjs';
 import { providerConfig, streamChat, key } from './providers.mjs';
 import { Monid, hashOf, findImage, imageInput, IMAGE_TOOL, PORTRAIT_KEY } from './monid.mjs';
 import { processBackground } from './imaging.mjs';
-import { measureAttempt, chooseFallback, processPortraitFramedNavy } from './portraits.mjs';
+import { measureAttempt, chooseFallback } from './portraits.mjs';
 
 const ROOT = new URL('..', import.meta.url).pathname;
 const GAME = join(ROOT, 'game');
@@ -123,7 +123,8 @@ const charsPath = join(CACHE, 'characters.json');
 const inflight = new Map();
 const charInflight = new Map(); // character name -> first portrait job in flight
 const TOOL = `${IMAGE_TOOL.provider} ${IMAGE_TOOL.endpoint}`;
-const pub = (e) => ({ name: e.file, kind: e.kind, tool: e.tool, subjectReference: e.subjectReference || null, mask: e.mask || null, framedFile: e.framedFile || null });
+// name null = no usable cut-out for this portrait: the game shows the line with no portrait
+const pub = (e) => ({ name: e.file || null, kind: e.kind, tool: e.tool, subjectReference: e.subjectReference || null, mask: e.mask || null, ...(e.file ? {} : { reason: e.decision || 'no passing cut-out' }) });
 
 async function asset(body) {
   const kind = body.kind === 'background' ? 'background' : 'portrait';
@@ -131,7 +132,7 @@ async function asset(body) {
   const character = kind === 'portrait' ? String(body.character || '').slice(0, 60) : '';
   const k = assetKey(kind, character, prompt);
   const hit = readJson(assetsPath, {})[k];
-  if (hit && existsSync(join(GAME, 'img/pictures', hit.file))) { stats.monidCacheHits++; return { ...pub(hit), source: 'cache' }; }
+  if (hit && (hit.file ? existsSync(join(GAME, 'img/pictures', hit.file)) : hit.kind === 'portrait')) { stats.monidCacheHits++; return { ...pub(hit), source: hit.file ? 'cache' : 'none' }; }
   if (inflight.has(k)) { stats.monidCacheHits++; return { ...(await inflight.get(k)), source: 'cache' }; }
   if (!monid.enabled) { stats.placeholders++; return { name: kind === 'portrait' ? 'placeholder_portrait' : 'placeholder_bg', kind, source: 'placeholder', reason: 'MONID_API_KEY not set' }; }
   const job = (async () => {
@@ -151,39 +152,34 @@ async function asset(body) {
     if (!img) throw new Error('Monid output had no image');
     const raw = img.b64 ? Buffer.from(img.b64, 'base64') : Buffer.from(await (await fetch(img.url)).arrayBuffer());
     writeFileSync(join(CACHE, 'originals', `${h}.jpg`), raw);
-    let processed, file, framedFile = null, matte = null, decision = null, aliasOf = null, cutKey = null, pass = false;
+    let processed, file, matte = null, decision = null, aliasOf = null, cutKey = null, pass = false;
     if (kind === 'portrait') {
-      // Magenta-key cut-out if it passes the matte checks; else the shared fallback chain (navy framed
-      // bust, or a passing portrait of the same character, never a light box). No retry here: a retry
-      // would double the ~25 s wait during live play.
+      // Magenta-key cut-out if it passes the matte checks; else a passing portrait of the same character,
+      // else no portrait at all (text only, never a box). No retry here: a retry would double the ~25 s
+      // wait during live play.
       const m = measureAttempt(raw);
       processed = m.processed; matte = m.matte; cutKey = m.key; pass = m.pass; file = `fq_${h}.png`;
       writeFileSync(join(GAME, 'img/pictures', file), m.processed.bytes); // the cut-out, kept for comparison
       if (!m.pass) {
         const idxNow = readJson(assetsPath, {});
         const sibling = Object.keys(idxNow).find((key) => { const e = idxNow[key]; return e.kind === 'portrait' && e.character === character && e.mask === 'chroma' && !e.aliasOf && (e.attempts || []).some((a) => a.pass && a.file === e.file); });
-        const fb = chooseFallback([{ matte }], sibling || null);
+        const fb = chooseFallback(sibling || null);
         decision = fb.reason;
-        if (fb.mode === 'framed') {
-          processed = processPortraitFramedNavy(raw);
-          file = `fq_${h}_navy.png`; framedFile = `fq_${h}_navy_framed.png`;
-          writeFileSync(join(GAME, 'img/pictures', framedFile), processed.framedBytes);
-        } else if (fb.mode === 'alias') {
-          aliasOf = sibling; file = idxNow[sibling].file; processed = { mask: 'chroma', bytes: null };
-        }
+        if (fb.mode === 'alias') { aliasOf = sibling; file = idxNow[sibling].file; processed = { mask: 'chroma', bytes: null }; }
+        else { file = null; processed = { mask: 'none', bytes: null }; }
       }
     } else {
       processed = processBackground(raw); file = `fq_${h}.${processed.ext}`;
     }
-    if (processed.bytes) writeFileSync(join(GAME, 'img/pictures', file), processed.bytes);
+    if (processed.bytes && file) writeFileSync(join(GAME, 'img/pictures', file), processed.bytes);
     const attempts = kind === 'portrait' ? [{ key: PORTRAIT_KEY, detected: cutKey, n: 1, file: `fq_${h}.png`, original: `${h}.jpg`, runId: out.runId, costUsd: out.cost?.value ?? null, matte, pass, at: new Date().toISOString() }] : undefined;
-    const entry = { kind, character, prompt, file, framedFile, aliasOf, decision, tool: TOOL, model: input.model, subjectReference: ref ? first.hash : null, runId: out.runId, costUsd: out.cost?.value ?? null, mask: processed.mask ?? null, attempts, keyedRatio: processed.keyedRatio ?? null, at: new Date().toISOString() };
+    const entry = { kind, character, prompt, file, aliasOf, decision, tool: TOOL, model: input.model, subjectReference: ref ? first.hash : null, runId: out.runId, costUsd: out.cost?.value ?? null, mask: processed.mask ?? null, attempts, keyedRatio: processed.keyedRatio ?? null, at: new Date().toISOString() };
     const idx = readJson(assetsPath, {});
     idx[k] = entry;
     writeJson(assetsPath, idx);
     const latest = readJson(charsPath, {}); // re-read: other portrait jobs may have finished meanwhile
     if (kind === 'portrait' && character && !latest[character]) { latest[character] = { hash: h, original: `${h}.jpg`, prompt }; writeJson(charsPath, latest); }
-    return { ...pub(entry), source: 'monid' };
+    return { ...pub(entry), source: file ? 'monid' : 'none' };
   })();
   inflight.set(k, job);
   const firstOfCharacter = kind === 'portrait' && character && !readJson(charsPath, {})[character] && !charInflight.has(character);

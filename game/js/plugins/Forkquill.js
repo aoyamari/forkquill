@@ -21,7 +21,8 @@
  *
  * @help
  * Requires js/libs/forkquill-core.js (official @openuidev/lang-core parser + the
- * Forkquill component library), loaded before this plugin.
+ * Forkquill component library) and the ForkquillLayout plugin (lean window layout),
+ * both loaded before this plugin.
  *
  * Modes (URL ?mode=):
  *   live      the local Forkquill server streams from a real model (default when the server is up)
@@ -32,9 +33,12 @@
  *   Scene(title, beats, background)  Picture #1 (fades in)
  *   Narration(text)                  Window_Message page(s)
  *   Speaker(name, line, portrait)    Window_Message (name in colour 6) + Picture #2
- *   ChoiceMenu(prompt, choices)      prompt window + command window, opened as soon
- *                                    as the first Choice label parses, dimmed until
- *                                    the stream ends
+ *                                    (cut-out portraits only; no portrait = text only)
+ *   ChoiceMenu(prompt, choices)      prompt = last message page (skipped if the scene
+ *                                    already ends with it), kept on screen while the
+ *                                    command window takes the pick; the command window
+ *                                    opens as soon as the first Choice label parses,
+ *                                    dimmed until the stream ends
  *   Choice(label, action)            @ToAssistant(msg, {flag}) -> switch named <flag>,
  *                                    variable 1 = choice, variable 2 = depth
  *   unknown component                red "[Not supported here: X]" line
@@ -48,18 +52,15 @@
   var AUTO_FRAMES = Number(params.autoAdvanceFrames || 75);
   var PIC_BG = 1, PIC_PORTRAIT = 2;
 
-  // Standard VN layout (816x624): status bar on top, message window at the bottom (4 lines, full width),
-  // portrait bottom-aligned on the right so only its lower body sits behind the message window, and the
-  // choice list above the message window on the side opposite the portrait (centered when no portrait).
+  // Lean VN layout (816x624), sizes from ForkquillLayout.js: one-line status bar on top (32 px), message
+  // window at the bottom (3 lines, full width, 114 px), portrait bottom-aligned on the right with its face
+  // above the message window, and a compact choice list on the left directly above the message window.
+  var LEAN = window.ForkquillLean;
   var LAYOUT = {
-    statusH: 72,                       // Window_FQStatus height
-    msgH: function () { return 4 * 36 + 18 * 2; }, // Window_Message: 4 lines x lineHeight 36 + padding 18 (MV defaults)
-    msgTop: function () { return Graphics.boxHeight - LAYOUT.msgH(); },
-    portraitH: 520, faceShare: 0.45, margin: 8,
+    statusH: 32, statusFont: 14,
+    msgH: LEAN.msgH, msgTop: LEAN.msgTop,
+    portraitH: 520, faceShare: 0.45, margin: LEAN.margin,
   };
-  // Framed bust (256x316 picture inside a 264x324 window frame), right side, sitting on the message window.
-  var FRAME = { w: 264, h: 324, pad: 4 };
-  function frameRect() { return { x: Graphics.boxWidth - FRAME.w - LAYOUT.margin, y: LAYOUT.msgTop() - FRAME.h, width: FRAME.w, height: FRAME.h }; }
   // Portrait placement: face (top 45%) fully between the status bar and the message window.
   function portraitFit(w, h) {
     var top = LAYOUT.statusH + LAYOUT.margin, bottom = Graphics.boxHeight;
@@ -78,7 +79,7 @@
   // ---------------------------------------------------------------------------
   var measurer = null;
   function textWidth(s) {
-    if (!measurer) { measurer = new Bitmap(1, 1); measurer.fontSize = 28; measurer.fontFace = 'GameFont'; }
+    if (!measurer) { measurer = new Bitmap(1, 1); measurer.fontSize = LEAN.msgFont; measurer.fontFace = 'GameFont'; }
     return measurer.measureTextWidth(s);
   }
   function escapeMV(s) { return String(s).replace(/\\/g, '\\\\'); }
@@ -91,9 +92,10 @@
     if (cur) lines.push(cur);
     return lines;
   }
+  // Message pages of at most LEAN.msgRows lines (the speaker's name takes the first line of each page).
   function pages(header, text, color) {
-    var max = Graphics.boxWidth - 18 * 2 - 6 * 2 - 8;
-    var lines = wrap(text, max), out = [], per = header ? 3 : 4;
+    var max = LEAN.msgTextWidth() - 8;
+    var lines = wrap(text, max), out = [], per = header ? LEAN.msgRows - 1 : LEAN.msgRows;
     for (var i = 0; i < lines.length || i === 0; i += per) {
       var chunk = lines.slice(i, i + per).map(function (l) { return (color ? '\\C[' + color + ']' : '') + escapeMV(l); });
       out.push(header ? ['\\C[6]' + escapeMV(header) + '\\C[0]'].concat(chunk) : chunk);
@@ -101,6 +103,7 @@
     return out;
   }
   function isEl(n) { return n && n.type === 'element'; }
+  function norm(s) { return String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim(); }
   function firstSentence(s) { var m = String(s || '').match(/^.*?[.!?](\s|$)/); return (m ? m[0] : String(s || '')).trim().slice(0, 140); }
 
   // ---------------------------------------------------------------------------
@@ -149,6 +152,9 @@
     this.title = '';
     this.sceneSpeakers = [];
     this.sceneFacts = [];
+    this.promptQueued = false;   // the menu's prompt went into the message queue (or was already shown)
+    this.promptOnScreen = false; // the page in the message window is the prompt
+    this.lastBeatText = '';      // text of the last narration/speaker beat, to avoid repeating the prompt
   };
 
   Director.prototype.mark = function (type, data) {
@@ -277,12 +283,12 @@
       if (unknown[id] && this.lineComplete(id)) { this.showUnknown(unknown[id]); this.refPos++; continue; }
       var el = byId[id];
       if (!el) { if (this.done) { this.refPos++; continue; } break; }
-      if (el.typeName === 'ChoiceMenu') { this.menu = el; this.updateMenu(); break; }
+      if (el.typeName === 'ChoiceMenu') { this.menu = el; this.updateMenu(); if (this.lineComplete(id)) this.queuePrompt(); break; }
       if (!this.lineComplete(id)) break;
       this.commitBeat(el);
       this.refPos++;
     }
-    if (this.done && this.menu) this.updateMenu();
+    if (this.done && this.menu) { this.updateMenu(); this.queuePrompt(); }
   };
 
   Director.prototype.showUnknown = function (name) {
@@ -292,14 +298,27 @@
     this.mark('unknown-component', { component: name });
   };
 
+  // The menu's prompt is shown as the last message page (the command window has no prompt of its own),
+  // unless the scene's last beat already ends with that text.
+  Director.prototype.queuePrompt = function () {
+    if (this.promptQueued || !this.menu) return;
+    this.promptQueued = true;
+    var prompt = String(this.menu.props.prompt || '').trim();
+    var dup = !prompt || (norm(prompt) && norm(this.lastBeatText).slice(-norm(prompt).length) === norm(prompt));
+    if (!dup) pages('', prompt).forEach(function (pg) { this.queue.push({ lines: pg, prompt: true }); }, this);
+    this.mark('prompt', { shown: !dup, duplicate: !!prompt && dup });
+  };
+
   Director.prototype.commitBeat = function (b) {
     var p = b.props || {};
     if (b.typeName === 'Narration') {
       pages('', p.text || '').forEach(function (pg) { this.queue.push({ lines: pg }); }, this);
       if (this.sceneFacts.length < 3) this.sceneFacts.push(firstSentence(p.text));
+      this.lastBeatText = p.text || '';
     } else if (b.typeName === 'Speaker') {
       var asset = p.portrait ? this.loadAsset('portrait', p.name || '', p.portrait) : null;
-      pages(p.name || '???', p.line || '').forEach(function (pg) { this.queue.push({ lines: pg, portrait: asset }); }, this);
+      pages(p.name || '???', p.line || '').forEach(function (pg) { this.queue.push({ lines: pg, speaker: true, portrait: asset }); }, this);
+      this.lastBeatText = p.line || '';
       if (!this.sceneSpeakers.some(function (s) { return s.name === p.name; })) this.sceneSpeakers.push({ name: p.name, portrait: p.portrait || '' });
       if (this.sceneFacts.length < 3) this.sceneFacts.push((p.name || '') + ': "' + firstSentence(p.line) + '"');
     }
@@ -324,11 +343,9 @@
     if (!labels.length || !w) return;
     if (!this.menuShown) {
       this.menuShown = true;
-      fqWindows().prompt.setPrompt(this.menu.props.prompt || '');
       w.openFor(this);
       this.mark('menu-open', { count: labels.length, live: this.streaming });
     } else if (changed || this.done) {
-      fqWindows().prompt.setPrompt(this.menu.props.prompt || '');
       w.refreshFrom(this);
     }
     if (changed) this.mark('choices', { count: labels.length, live: this.streaming, labels: labels.slice() });
@@ -345,14 +362,23 @@
       $gameMessage.setPositionType(2); // bottom, full width
       $gameMessage.setBackground(0);
       page.lines.forEach(function (l) { $gameMessage.add(l); });
-      if (page.portrait) this.showPortrait(page.portrait);
+      this.promptOnScreen = !!page.prompt;
+      // a speaker without a usable cut-out speaks with no portrait (never someone else's face)
+      if (page.speaker) { if (page.portrait) this.showPortrait(page.portrait); else this.hidePortrait('no portrait in the scene'); }
       this.mark('page', { left: this.queue.length });
     }
     if (w.choices && this.menuShown) w.choices.updateState(this);
+    // a page that arrives behind a held page (e.g. a stream error) releases the hold so it can be read
+    var mw = SceneManager._scene._messageWindow;
+    if (mw && mw._fqHold && this.queue.length) { mw.terminateMessage(); this.mark('hold-released', {}); }
   };
 
   Director.prototype.firstVisible = function () { return this.menuShown || this.log.some(function (e) { return e.type === 'page' && e.depth === this.depth; }, this); };
-  Director.prototype.narrationDone = function () { return !$gameMessage.isBusy() && this.queue.length === 0; };
+  // All pages read; the last page may stay on screen (held) while the menu takes the pick.
+  Director.prototype.narrationDone = function () {
+    var mw = SceneManager._scene && SceneManager._scene._messageWindow;
+    return this.queue.length === 0 && (!$gameMessage.isBusy() || !!(mw && mw._fqHold));
+  };
 
   Director.prototype.onPick = function (n) {
     var el = this.choiceElements()[n];
@@ -374,7 +400,8 @@
     this.lastPick = pick;
     this.mark('pick', { index: n, label: label, flag: context && context.flag, switchId: sid, variable: $gameVariables.value(VAR_CHOICE) });
     fqWindows().choices.closeMenu();
-    fqWindows().prompt.close();
+    var mw = SceneManager._scene._messageWindow;
+    if (mw && mw._fqHold) { mw._fqHold = false; mw.terminateMessage(); }
     $gameScreen.erasePicture(PIC_PORTRAIT);
     this.request(pick);
   };
@@ -390,14 +417,18 @@
     var p;
     if (this.assetIndex) {
       var hit = this.assetIndex[k];
-      p = Promise.resolve(hit ? { name: hit.name, kind: kind, tool: hit.tool, mask: hit.mask || null, source: 'cache' } : { name: kind === 'portrait' ? 'placeholder_portrait' : 'placeholder_bg', kind: kind, source: 'placeholder', reason: 'not in recorded asset set' });
+      // a portrait that is not in the recorded set (or has no passing cut-out) is not shown at all
+      p = Promise.resolve(hit && hit.name ? { name: hit.name, kind: kind, tool: hit.tool, mask: hit.mask || null, source: 'cache' }
+        : kind === 'portrait' ? { name: null, kind: kind, source: 'none', reason: hit ? 'no passing cut-out' : 'not in recorded asset set' }
+        : { name: 'placeholder_bg', kind: kind, source: 'placeholder', reason: 'not in recorded asset set' });
     } else {
       p = fetch('api/asset', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ kind: kind, prompt: prompt, character: character }) }).then(function (r) { return r.json(); });
     }
     p.then(function (data) {
       if (data.error) throw new Error(data.error);
       holder.data = data; holder.ready = true;
-      if (data.source !== 'placeholder') self.credit = 'Art generated with Monid: ' + (data.tool || TOOL_CREDIT) + (data.source === 'cache' ? ' (cached)' : '');
+      if (data.source === 'none') { /* no art for this one: credit unchanged */ }
+      else if (data.source !== 'placeholder') self.credit = 'Art generated with Monid: ' + (data.tool || TOOL_CREDIT) + (data.source === 'cache' ? ' (cached)' : '');
       else if (!self.credit) self.credit = 'Art: placeholder (' + data.reason + ')';
       self.mark('asset', { kind: kind, source: data.source, name: data.name, ref: data.subjectReference || null, ms: Math.round(performance.now() - self.requestedAt) });
       if (holder.depth !== self.depth) { self.mark('asset-stale', { kind: kind, name: data.name }); return; }
@@ -420,19 +451,25 @@
 
   Director.prototype.showPlaceholderBackground = function () { fitPicture(PIC_BG, 'placeholder_bg', coverFit, 0); };
   Director.prototype.showBackground = function (holder) { fitPicture(PIC_BG, holder.data.name, coverFit, 40); this.mark('background-shown', { name: holder.data.name, source: holder.data.source }); };
+  // Cut-out portraits only. No usable cut-out (no passing magenta key and no passing portrait of the same
+  // character) means no portrait: the line is shown as text only, never in a box.
   Director.prototype.showPortrait = function (holder) {
     holder.wantShow = true;
-    if (!holder.ready || holder.depth !== this.depth) return;
-    if (holder.data.mask === 'framed') {
-      // Fallback for characters whose cut-out failed: rectangular bust inside a native window frame.
-      this.framedName = holder.data.name;
-      var fr = frameRect();
-      fitPicture(PIC_PORTRAIT, holder.data.name, function () { return { scale: 1, x: fr.x + FRAME.pad, y: fr.y + FRAME.pad }; }, 24);
-    } else {
-      this.framedName = null;
-      fitPicture(PIC_PORTRAIT, holder.data.name, portraitFit, 24);
-    }
+    var cur = $gameScreen.picture(PIC_PORTRAIT);
+    if (!holder.ready) { if (cur && cur.name() && this.portraitOwner !== holder) this.hidePortrait('art loading'); return; }
+    if (holder.depth !== this.depth) return;
+    if (!holder.data.name) { this.hidePortrait(holder.data.reason || 'no portrait'); return; }
+    this.portraitOwner = holder;
+    if (cur && cur.name() === holder.data.name) return; // same portrait already on screen: no re-fade
+    fitPicture(PIC_PORTRAIT, holder.data.name, portraitFit, 24);
     this.mark('portrait-shown', { name: holder.data.name, source: holder.data.source });
+  };
+  Director.prototype.hidePortrait = function (reason) {
+    this.portraitOwner = null;
+    var cur = $gameScreen.picture(PIC_PORTRAIT);
+    if (!cur || !cur.name()) return;
+    $gameScreen.erasePicture(PIC_PORTRAIT);
+    this.mark('portrait-hidden', { reason: reason });
   };
 
   // Flag name -> switch id. Named switches win; new flags take the first unnamed slot.
@@ -458,7 +495,6 @@
     var sc = SceneManager._scene, set = sc && sc._spriteset;
     var pic = $gameScreen.picture(PIC_PORTRAIT);
     if (!set || !pic || !pic.name()) return null;
-    if (window.$fq && window.$fq.framedName === pic.name()) return frameRect();
     var sp = set._pictureContainer.children.filter(function (c) { return c._pictureId === PIC_PORTRAIT; })[0];
     if (!sp || !sp.bitmap || !sp.bitmap.isReady() || !sp.bitmap.width) return null;
     return { x: pic.x(), y: pic.y(), width: sp.bitmap.width * pic.scaleX() / 100, height: sp.bitmap.height * pic.scaleY() / 100 };
@@ -467,30 +503,15 @@
 
   function fqWindows() { var s = SceneManager._scene; return (s && s._fq) || {}; }
 
-  // Native window frame around a framed bust portrait (the picture shows through: back opacity 0).
-  function Window_FQFrame() { this.initialize.apply(this, arguments); }
-  Window_FQFrame.prototype = Object.create(Window_Base.prototype);
-  Window_FQFrame.prototype.constructor = Window_FQFrame;
-  Window_FQFrame.prototype.initialize = function () {
-    var r = frameRect();
-    Window_Base.prototype.initialize.call(this, r.x, r.y, r.width, r.height);
-    this.openness = 0;
-  };
-  Window_FQFrame.prototype.standardBackOpacity = function () { return 0; };
-  Window_FQFrame.prototype.update = function () {
-    Window_Base.prototype.update.call(this);
-    var pic = $gameScreen.picture(PIC_PORTRAIT);
-    var want = !!(pic && pic.name() && window.$fq && window.$fq.framedName === pic.name());
-    if (want && !this.isOpen() && !this.isOpening()) this.open();
-    if (!want && (this.isOpen() || this.isOpening())) this.close();
-  };
-
   // "Writing the scene…" during time-to-first-token.
   function Window_FQWriting() { this.initialize.apply(this, arguments); }
   Window_FQWriting.prototype = Object.create(Window_Base.prototype);
   Window_FQWriting.prototype.constructor = Window_FQWriting;
+  Window_FQWriting.prototype.standardFontSize = function () { return LEAN.choiceFont; };
+  Window_FQWriting.prototype.lineHeight = function () { return LEAN.choiceLine; };
+  Window_FQWriting.prototype.standardPadding = function () { return LEAN.choicePad; };
   Window_FQWriting.prototype.initialize = function () {
-    var w = 360, h = this.fittingHeight(1);
+    var w = 320, h = this.fittingHeight(1);
     Window_Base.prototype.initialize.call(this, (Graphics.boxWidth - w) / 2, LAYOUT.msgTop() - h - LAYOUT.margin, w, h);
     this.openness = 0; this._sec = -2;
   };
@@ -505,45 +526,22 @@
     this.drawText('Writing the scene' + dots + '  ' + sec.toFixed(1) + 's', 0, 0, this.contentsWidth(), 'center');
   };
 
-  // Prompt line above the choices.
-  function Window_FQPrompt() { this.initialize.apply(this, arguments); }
-  Window_FQPrompt.prototype = Object.create(Window_Base.prototype);
-  Window_FQPrompt.prototype.constructor = Window_FQPrompt;
-  Window_FQPrompt.prototype.initialize = function () {
-    Window_Base.prototype.initialize.call(this, 0, 0, 420, this.fittingHeight(1));
-    this.openness = 0; this._prompt = '';
-  };
-  Window_FQPrompt.prototype.setPrompt = function (text) {
-    if (text === this._prompt) return;
-    this._prompt = text;
-    this.redraw();
-  };
-  // Width wanted for the prompt on one line (capped by the caller).
-  Window_FQPrompt.prototype.wantWidth = function () { return textWidth(this._prompt || '') + this.padding * 2 + this.textPadding() * 2 + 8; };
-  Window_FQPrompt.prototype.fitTo = function (x, width, bottom) {
-    var lines = wrap(this._prompt || '', width - this.padding * 2 - this.textPadding() * 2).slice(0, 4);
-    this.move(x, bottom - this.fittingHeight(Math.max(1, lines.length)), width, this.fittingHeight(Math.max(1, lines.length)));
-    this.createContents();
-    this.redraw();
-  };
-  Window_FQPrompt.prototype.redraw = function () {
-    if (!this.contents) return;
-    this.contents.clear();
-    var lines = wrap(this._prompt || '', this.contentsWidth() - this.textPadding() * 2).slice(0, 4);
-    lines.forEach(function (l, i) { this.drawTextEx('\\C[16]' + escapeMV(l), this.textPadding(), i * this.lineHeight()); }, this);
-  };
-
-  // Choice list: a native command window, live-updated while the model writes.
+  // Choice list: a native command window, live-updated while the model writes. Compact: as wide as the
+  // longest choice (max 45% of the screen), as high as the number of choices, on the left directly above
+  // the message window (clear of the portrait on the right).
   function Window_FQChoices() { this.initialize.apply(this, arguments); }
   Window_FQChoices.prototype = Object.create(Window_Command.prototype);
   Window_FQChoices.prototype.constructor = Window_FQChoices;
   Window_FQChoices.prototype.initialize = function () {
-    this._fqItems = []; this._live = true; this._width = 420;
+    this._fqItems = []; this._live = true; this._width = 200;
     Window_Command.prototype.initialize.call(this, 0, 0);
     this.openness = 0; this.deactivate();
     this.setHandler('ok', this.onFqOk.bind(this));
   };
-  Window_FQChoices.prototype.windowWidth = function () { return this._width || 420; };
+  Window_FQChoices.prototype.standardFontSize = function () { return LEAN.choiceFont; };
+  Window_FQChoices.prototype.lineHeight = function () { return LEAN.choiceLine; };
+  Window_FQChoices.prototype.standardPadding = function () { return LEAN.choicePad; };
+  Window_FQChoices.prototype.windowWidth = function () { return this._width || 200; };
   Window_FQChoices.prototype.numVisibleRows = function () { return Math.max(1, Math.min(5, (this._fqItems || []).length)); };
   Window_FQChoices.prototype.makeCommandList = function () {
     (this._fqItems || []).forEach(function (it) { this.addCommand(it.label, 'fq', it.enabled, it); }, this);
@@ -551,25 +549,50 @@
   Window_FQChoices.prototype.items = function (d) {
     var items = d.labels.map(function (l) {
       var rec = d.choiceRecorded(l);
-      return { label: rec ? l : l + '  (not recorded)', enabled: d.done && rec, raw: l };
+      return { label: l, tag: rec ? '' : 'not recorded', enabled: d.done && rec, raw: l };
     });
-    if (!d.done) items.push({ label: 'still writing...', enabled: false, raw: null });
+    if (!d.done) items.push({ label: 'still writing...', tag: '', enabled: false, raw: null });
     return items;
   };
+  var TAG_FONT = 13;
+  Window_FQChoices.prototype.tagWidth = function (tag) {
+    if (!tag) return 0;
+    var f = this.contents.fontSize; this.contents.fontSize = TAG_FONT;
+    var w = this.contents.measureTextWidth(tag) + 8; this.contents.fontSize = f;
+    return w;
+  };
   Window_FQChoices.prototype.layout = function () {
-    var maxW = 0, pw = fqWindows().prompt;
-    this._fqItems.forEach(function (it) { maxW = Math.max(maxW, this.textWidth(it.label)); }, this);
-    var want = Math.max(300, maxW + this.padding * 2 + this.textPadding() * 2 + 8, pw ? Math.min(pw.wantWidth(), 560) : 0);
-    var pr = portraitRect();
-    this._side = pr ? 'left' : 'center';
-    var maxWidth = pr ? pr.x - LAYOUT.margin * 2 : Graphics.boxWidth - 40;
-    this._width = Math.min(maxWidth, want);
+    this.resetFontSettings();
+    var cap = LEAN.choiceMaxWidth(), pr = portraitRect();
+    if (pr) cap = Math.min(cap, pr.x - LAYOUT.margin * 2);
+    var inner = this.padding * 2 + this.textPadding() * 2, maxW = 0;
+    this._fqItems.forEach(function (it) {
+      var lw = this.textWidth(it.label), tw = this.tagWidth(it.tag);
+      it.showTag = !!tw && lw + tw + inner <= cap; // the small "not recorded" tag only where it fits
+      maxW = Math.max(maxW, lw + (it.showTag ? tw : 0));
+    }, this);
+    this._width = Math.min(cap, Math.ceil(maxW + inner));
     this.width = this._width;
     this.height = this.windowHeight();
-    this.x = pr ? LAYOUT.margin : Math.round((Graphics.boxWidth - this.width) / 2);
+    this.x = LAYOUT.margin;
     this.y = LAYOUT.msgTop() - this.height;
-    if (pw) pw.fitTo(this.x, this.width, this.y);
     this.createContents();
+  };
+  Window_FQChoices.prototype.drawItem = function (index) {
+    var rect = this.itemRectForText(index), it = this._fqItems[index];
+    this.resetTextColor();
+    this.changePaintOpacity(this.isCommandEnabled(index));
+    var tw = it && it.showTag ? this.tagWidth(it.tag) : 0;
+    this.drawText(this.commandName(index), rect.x, rect.y, rect.width - tw, 'left');
+    if (tw) {
+      var f = this.contents.fontSize;
+      this.contents.fontSize = TAG_FONT;
+      this.changeTextColor(this.textColor(8));
+      this.drawText(it.tag, rect.x + rect.width - tw + 8, rect.y, tw - 8, 'right');
+      this.contents.fontSize = f;
+      this.resetTextColor();
+    }
+    this.changePaintOpacity(true);
   };
   Window_FQChoices.prototype.refreshFrom = function (d) {
     var idx = this.index();
@@ -581,12 +604,7 @@
   };
   Window_FQChoices.prototype.openFor = function (d) {
     this.refreshFrom(d);
-    this.open(); fqWindows().prompt.open();
-  };
-  // Re-place the menu when a portrait appears or disappears (art can arrive after the menu opened).
-  Window_FQChoices.prototype.update = function () {
-    Window_Command.prototype.update.call(this);
-    if (this._fqItems && this._fqItems.length && (portraitRect() ? 'left' : 'center') !== this._side) { this.layout(); this.refresh(); }
+    this.open();
   };
   Window_FQChoices.prototype.updateState = function (d) {
     var wasLive = this._live;
@@ -597,6 +615,16 @@
     if (!canPick && this.active) this.deactivate();
     this.contentsOpacity = canPick ? 255 : 160;
   };
+  // A pick needs a fresh OK after a short grace: a press meant for a page that was waiting for OK when
+  // the stream ended (that page is then held instead of closed) must not pick the first choice.
+  var ARM_MS = 250;
+  Window_FQChoices.prototype.activate = function () { Window_Command.prototype.activate.call(this); this._fqArmed = false; this._fqArmAt = performance.now() + ARM_MS; };
+  Window_FQChoices.prototype.update = function () {
+    if (this.active && !this._fqArmed && performance.now() >= this._fqArmAt && !Input.isPressed('ok') && !TouchInput.isPressed()) this._fqArmed = true;
+    if (this.active && !this._fqArmed && (Input.isTriggered('ok') || TouchInput.isTriggered())) window.$fq && window.$fq.mark('ok-ignored', {});
+    Window_Command.prototype.update.call(this);
+  };
+  Window_FQChoices.prototype.processOk = function () { if (this._fqArmed) Window_Command.prototype.processOk.call(this); };
   Window_FQChoices.prototype.closeMenu = function () { this.deactivate(); this.close(); this._fqItems = []; };
   Window_FQChoices.prototype.onFqOk = function () {
     var it = this._fqItems[this.index()];
@@ -605,42 +633,77 @@
     $fq.onPick(n);
   };
 
-  // Status bar: mode + model + live counters + Monid credit.
+  // Status bar: one 14 px line, semi-transparent: mode + model + live counters on the left, the Monid
+  // credit on the right. Long labels are shortened step by step until both fit.
   function Window_FQStatus() { this.initialize.apply(this, arguments); }
   Window_FQStatus.prototype = Object.create(Window_Base.prototype);
   Window_FQStatus.prototype.constructor = Window_FQStatus;
   Window_FQStatus.prototype.initialize = function () {
-    Window_Base.prototype.initialize.call(this, 0, 0, Graphics.boxWidth, 24 * 2 + 12 * 2);
-    this.opacity = 170; this._text = '';
+    Window_Base.prototype.initialize.call(this, 0, 0, Graphics.boxWidth, LAYOUT.statusH);
+    this.opacity = 150; this._text = '';
   };
-  Window_FQStatus.prototype.standardPadding = function () { return 12; };
-  Window_FQStatus.prototype.standardFontSize = function () { return 17; };
-  Window_FQStatus.prototype.lineHeight = function () { return 24; };
+  Window_FQStatus.prototype.standardPadding = function () { return 6; };
+  Window_FQStatus.prototype.standardFontSize = function () { return LAYOUT.statusFont; };
+  Window_FQStatus.prototype.lineHeight = function () { return LAYOUT.statusH - 12; };
+  // (left, credit) pairs from fullest to shortest; the mode label ("RECORDED real stream", "LIVE",
+  // "SIMULATED fixture") is kept longest, then the credit is shortened, then the label.
+  Window_FQStatus.prototype.texts = function (d) {
+    var state = d.streaming ? (d.chunks ? 'streaming' : 'waiting for first token') : (d.done ? 'done' : '');
+    var counts = '  |  ' + state + ' · ' + d.text.length + ' chars / ' + d.chunks + ' chunks';
+    var label = d.sourceLabel || d.mode.toUpperCase();
+    var l1 = label.replace(' · original timing', '').replace(/google\//, '');
+    var l2 = l1.replace(/ · \d{4}-\d{2}-\d{2}/, '');
+    var l3 = l2.replace('RECORDED real stream', 'RECORDED');
+    var credit = d.credit || 'Art generated with Monid: ' + TOOL_CREDIT + ' (pending)';
+    var c1 = credit.replace('Art generated with Monid: ', 'Art: Monid ').replace(' /v1/image_generation', ' image_generation');
+    var c2 = credit.replace('Art generated with Monid: ', 'Art: Monid · ').replace(' /v1/image_generation', '');
+    return [[label, credit], [l1, credit], [l1, c1], [l2, c1], [l2, c2], [l3, c2]].map(function (p) { return [p[0] + counts, p[1]]; });
+  };
   Window_FQStatus.prototype.update = function () {
     Window_Base.prototype.update.call(this);
     var d = window.$fq;
     if (!d) return;
-    var state = d.streaming ? (d.chunks ? 'streaming' : 'waiting for first token') : (d.done ? 'done' : '');
-    var l1 = (d.sourceLabel || d.mode.toUpperCase()) + '  |  ' + state + '  ' + d.text.length + ' chars / ' + d.chunks + ' chunks';
-    var l2 = d.credit || 'Art generated with Monid: ' + TOOL_CREDIT + ' (pending)';
-    var t = l1 + '\n' + l2;
-    if (t === this._text) return;
-    this._text = t;
+    var t = this.texts(d), key = t[0][0] + t[0][1];
+    if (key === this._text) return;
+    this._text = key;
     this.contents.clear();
     this.resetFontSettings();
-    var badge = /^LIVE/.test(l1) ? 3 : /^RECORDED/.test(l1) ? 14 : 2;
+    var W = this.contentsWidth(), gap = 16, pick = t[t.length - 1];
+    for (var i = 0; i < t.length; i++) if (this.textWidth(t[i][0]) + gap + this.textWidth(t[i][1]) <= W) { pick = t[i]; break; }
+    var left = pick[0], credit = pick[1];
+    var cw = Math.min(this.textWidth(credit), W / 2);
+    var badge = /^LIVE/.test(left) ? 3 : /^RECORDED/.test(left) ? 14 : 2;
     this.changeTextColor(this.textColor(badge));
-    this.drawText(l1, 0, 0, this.contentsWidth(), 'left');
+    this.drawText(left, 0, 0, W - cw - gap, 'left');
     this.changeTextColor(this.textColor(d.credit.indexOf('Monid') >= 0 ? 24 : 8));
-    this.drawText(l2, 0, 24, this.contentsWidth(), 'left');
+    this.drawText(credit, W - cw, 0, cw, 'right');
   };
 
   // Auto-advance narration while the model is still writing; the player can always press OK.
   var _WM_update = Window_Message.prototype.update;
   Window_Message.prototype.update = function () {
+    // the scene's last page (normally the prompt) stays on screen while the menu takes the pick,
+    // like Show Text + Show Choices: no pause arrow, no OK needed, closed by the pick
+    if (this.pause && !this._textState && this.fqHoldNow()) { this.pause = false; this._fqHold = true; }
     this._fqPauseFrames = this.pause ? (this._fqPauseFrames || 0) + 1 : 0;
     _WM_update.call(this);
   };
+  // Hold = keep the page on screen with no pause arrow and no OK. The prompt page is held as soon as it
+  // is drawn (it never asks for OK, even while the model is still writing the choices); any other last
+  // page is held once the stream has ended.
+  Window_Message.prototype.fqHoldNow = function () {
+    var d = window.$fq;
+    return !!(d && d.menuShown && d.queue.length === 0 && $gameMessage.hasText() && (d.promptOnScreen || d.done));
+  };
+  var _WM_startInput = Window_Message.prototype.startInput;
+  Window_Message.prototype.startInput = function () {
+    if (this.fqHoldNow()) { this._fqHold = true; return true; }
+    return _WM_startInput.call(this);
+  };
+  var _WM_isAnySubWindowActive = Window_Message.prototype.isAnySubWindowActive;
+  Window_Message.prototype.isAnySubWindowActive = function () { return !!this._fqHold || _WM_isAnySubWindowActive.call(this); };
+  var _WM_terminate = Window_Message.prototype.terminateMessage;
+  Window_Message.prototype.terminateMessage = function () { this._fqHold = false; _WM_terminate.call(this); };
   var _WM_isTriggered = Window_Message.prototype.isTriggered;
   Window_Message.prototype.isTriggered = function () {
     if (_WM_isTriggered.call(this)) return true;
@@ -664,11 +727,9 @@
   var _createAllWindows = Scene_Map.prototype.createAllWindows;
   Scene_Map.prototype.createAllWindows = function () {
     _createAllWindows.call(this);
-    this._fq = { status: new Window_FQStatus(), frame: new Window_FQFrame(), writing: new Window_FQWriting(), prompt: new Window_FQPrompt(), choices: new Window_FQChoices() };
-    this.addWindow(this._fq.frame);
+    this._fq = { status: new Window_FQStatus(), writing: new Window_FQWriting(), choices: new Window_FQChoices() };
     this.addWindow(this._fq.status);
     this.addWindow(this._fq.writing);
-    this.addWindow(this._fq.prompt);
     this.addWindow(this._fq.choices);
   };
 
@@ -716,8 +777,10 @@
       }).then(function (extra) {
         if (window.$fq && window.$fq.controller) window.$fq.controller.abort();
         if (window.$fq && window.$fq.timers) window.$fq.timers.forEach(clearTimeout);
+        var mw = SceneManager._scene._messageWindow;
+        if (mw) { mw._fqHold = false; if (mw.isOpen()) mw.terminateMessage(); }
         $gameMessage.clear();
-        var w = fqWindows(); if (w.choices) { w.choices.closeMenu(); w.prompt.close(); }
+        var w = fqWindows(); if (w.choices) w.choices.closeMenu();
         $gameScreen.erasePicture(PIC_BG); $gameScreen.erasePicture(PIC_PORTRAIT);
         window.$fq = new Director({ mode: opts.mode, serverUp: opts.serverUp, premise: opts.premise, cast: opts.cast, assetIndex: extra.assetIndex, recordedKeys: extra.recordedKeys });
         window.$fq.request(null);

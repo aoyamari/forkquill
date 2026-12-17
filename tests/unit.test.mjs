@@ -12,8 +12,9 @@ import { branchKey, storyKey, assetKey, hash16 } from '../src/keys.mjs';
 import { EXAMPLES, exampleIndex, systemPrompt, userMessage } from '../src/prompt.mjs';
 import { streamStats } from '../server/providers.mjs';
 import { Monid } from '../server/monid.mjs';
-import { processBackground, processPortrait, processPortraitFramedNavy, matteStats, mattePasses, cornerLuminance, BUST } from '../server/imaging.mjs';
-import { chooseFallback } from '../server/portraits.mjs';
+import { processBackground, processPortrait, matteStats, mattePasses } from '../server/imaging.mjs';
+import { chooseFallback, boxAssets } from '../server/portraits.mjs';
+import * as imaging from '../server/imaging.mjs';
 import { portraitPrompt } from '../server/monid.mjs';
 import { decodePng } from '../tools/png.mjs';
 import { existsSync } from 'node:fs';
@@ -160,48 +161,43 @@ t('matte check rejects a light halo on the silhouette (edge-luminance control)',
   assert.ok(s.halo > 20 && !mattePasses(s), JSON.stringify(s));
 });
 
-t('navy framed bust: backdrop keyed to message-window navy (dark corners, no light box), frame copy', () => {
-  const f = processPortraitFramedNavy(chromaJpeg());
-  assert.equal(f.mask, 'framed'); assert.equal(f.fill, 'navy');
-  assert.equal(f.bytes.readUInt32BE(16), BUST.w); assert.equal(f.bytes.readUInt32BE(20), BUST.h);
-  assert.equal(f.framedBytes.readUInt32BE(16), BUST.w + BUST.pad * 2);
-  const img = decodePng(f.bytes);
-  assert.ok(cornerLuminance(img) < 60, `corner luminance ${cornerLuminance(img)}`);
-  const mid = (img.height * 0.3 | 0) * img.width + (img.width / 2 | 0);
-  assert.ok(img.data[mid * 4] > 150, 'silver hair kept bright inside the bust');
+t('no box fallback exists: only cut-outs, a same-character alias, or no portrait', () => {
+  assert.deepEqual([chooseFallback('sib').mode, chooseFallback('sib').of], ['alias', 'sib']);
+  assert.equal(chooseFallback(null).mode, 'none');
+  for (const name of ['processPortraitFramed', 'processPortraitFramedNavy', 'BUST', 'NAVY']) assert.equal(imaging[name], undefined, name);
 });
 
-t('fallback order: navy bust if the interior survived, else a passing sibling, never nothing', () => {
-  const good = { holes: 0, translucent: 0.001 }, bad = { holes: 0.05, translucent: 0.3 };
-  assert.equal(chooseFallback([{ matte: good }], 'sib').mode, 'framed');
-  assert.deepEqual([chooseFallback([{ matte: bad }], 'sib').mode, chooseFallback([{ matte: bad }], 'sib').of], ['alias', 'sib']);
-  assert.equal(chooseFallback([{ matte: bad }], null).mode, 'framed');
-  assert.equal(chooseFallback([{ matte: bad }, { matte: good }], 'sib').attempt.matte, good);
+t('box-asset check flags any framed / _bust / _navy entry (negative control)', () => {
+  assert.deepEqual(boxAssets({ a: { kind: 'portrait', file: 'fq_1.png', mask: 'chroma' }, b: { kind: 'portrait', file: null, mask: 'none' } }), []);
+  assert.deepEqual(boxAssets({ g: { file: 'fq_1_bust.png' }, n: { file: 'fq_2_navy.png' }, f: { file: 'x.png', mask: 'framed' }, ff: { file: 'x.png', framedFile: 'x_framed.png' } }), ['g', 'n', 'f', 'ff']);
 });
 
-t('7 demo portraits valid: decoded files pass the matte check, or are navy busts / same-character aliases (skipped without art)', () => {
+t('no active asset is a box: cache/assets.json and the static build (dist/) if present', () => {
+  const idx = JSON.parse(readFileSync(new URL('../cache/assets.json', import.meta.url), 'utf8'));
+  assert.deepEqual(boxAssets(idx), [], 'cache/assets.json');
+  const dist = new URL('../dist/forkquill/assets.json', import.meta.url);
+  if (existsSync(dist)) assert.deepEqual(boxAssets(JSON.parse(readFileSync(dist, 'utf8'))), [], 'dist/forkquill/assets.json');
+  const pics = new URL('../dist/img/pictures/', import.meta.url).pathname;
+  if (existsSync(pics)) assert.deepEqual(readdirSync(pics).filter((f) => /_(bust|navy)|framed/i.test(f)), [], 'dist pictures');
+});
+
+t('7 demo portraits valid: decoded cut-outs pass the matte check, aliases point at one, else no portrait (skipped without art)', () => {
   const idx = JSON.parse(readFileSync(new URL('../cache/assets.json', import.meta.url), 'utf8'));
   const pics = new URL('../game/img/pictures/', import.meta.url).pathname;
   const demo = Object.entries(idx).filter(([, e]) => e.kind === 'portrait' && (e.attempts || []).some((a) => a.key === 'magenta'));
   assert.equal(demo.length, 7);
   let n = 0;
   for (const [k, e] of demo) {
-    assert.doesNotMatch(e.file, /_bust\.png$/, 'no grey bust in use');
+    assert.ok(['chroma', 'none'].includes(e.mask), `${k}: mask ${e.mask}`);
+    if (e.mask === 'none') { assert.equal(e.file, null, k); n++; continue; }
     if (!existsSync(pics + e.file)) continue;
-    const img = decodePng(readFileSync(pics + e.file));
-    if (e.mask === 'chroma') {
-      const s = matteStats(img, 'magenta');
-      assert.ok(mattePasses(s), `${k} ${JSON.stringify(s)}`);
-      if (e.aliasOf) assert.equal(idx[e.aliasOf].file, e.file, k);
-      else assert.ok(e.attempts.some((a) => a.pass && a.file === e.file), k);
-    } else {
-      assert.equal(e.mask, 'framed', k); assert.equal(e.fill, 'navy', k);
-      assert.ok(cornerLuminance(img) < 80, `${k} corner luminance ${cornerLuminance(img)}`);
-      assert.ok(existsSync(pics + e.framedFile), e.framedFile);
-    }
+    const s = matteStats(decodePng(readFileSync(pics + e.file)), 'magenta');
+    assert.ok(mattePasses(s), `${k} ${JSON.stringify(s)}`);
+    if (e.aliasOf) assert.equal(idx[e.aliasOf].file, e.file, k);
+    else assert.ok(e.attempts.some((a) => a.pass && a.file === e.file), k);
     n++;
   }
-  console.log(`   (demo portrait files checked: ${n})`);
+  console.log(`   (demo portraits checked: ${n})`);
 });
 
 t('every recorded demo scene is valid OpenUI Lang (Rule Zero: no prose, no parse errors)', () => {

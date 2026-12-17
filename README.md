@@ -18,14 +18,27 @@ be exported as ordinary RPG Maker MV events.
 |---|---|---|
 | `Scene(title, beats, background?)` (root) | Picture #1. It is requested as soon as the root line parses, shows a placeholder, then fades in | Show Picture (231) + comment |
 | `Narration(text)` | Window_Message pages | Show Text (101/401) |
-| `Speaker(name, line, portrait?)` | Window_Message with the name in colour 6, plus portrait as Picture #2 | Show Picture + Show Text |
-| `ChoiceMenu(prompt, choices)` | Prompt window + native command window. It opens when the **first Choice label parses**, stays dimmed with a "still writing..." row, and becomes active when the stream ends | Show Choices (102/402/404) |
+| `Speaker(name, line, portrait?)` | Window_Message with the name in colour 6, plus the cut-out portrait as Picture #2 (no usable cut-out: no portrait, text only) | Show Picture (or Erase Picture) + Show Text |
+| `ChoiceMenu(prompt, choices)` | The prompt is the last message page (skipped if the scene already ends with it) and stays on screen while you choose. The native command window opens when the **first Choice label parses**, stays dimmed with a "still writing..." row, and becomes active when the stream ends | Show Text (the prompt) + Show Choices (102/402/404) |
 | `Choice(label, @ToAssistant(msg, {flag}))` | Variable 1 = choice index, variable 2 = depth, switch named `flag` ON, next scene streams | Control Variables (122) + Control Switches (121) + nested scene |
 | unknown component, e.g. `Poll(...)` | Red `[Not supported here: Poll]` line in reading order | skipped |
 
 While the model writes, a native "Writing the scene..." window shows the elapsed time. Narration
 pages advance on their own while the stream is live, so reading never blocks the stream. The
 player can still press OK at any time.
+
+Layout (816x624, `game/js/plugins/ForkquillLayout.js`, also shipped with the MV export):
+
+- one-line status bar, 14 px, semi-transparent, 32 px high;
+- message window at the bottom, full width, 3 lines of 22 px text, 114 px high; longer text pages
+  with the ▼ arrow;
+- choice list on the left, directly above the message window, only as wide as the longest choice
+  (at most 45 % of the screen) and as high as the number of choices;
+- portrait on the right, with its face above the message window.
+
+With the demo's choices on screen, windows cover 27-29 % of the screen, down from 60-63 % with the
+earlier separate prompt window and 4-line message window. The e2e test checks every window against the
+portrait's face and checks these sizes.
 
 ## Streaming proof (real measurements)
 
@@ -78,10 +91,14 @@ npm run export          # demo story -> exports/<storyKey>/ (a complete MV proje
 The export writes `data/CommonEvents.json` (the whole story tree: Show Text, Show Choices, Control
 Switches, Control Variables, Show Picture) and named switches in `System.json`. It also adds an
 autorun event on Map001 that calls the story, converts the art to PNG, and writes
-`Game.rpgproject` so the MV editor can open the folder. `tests/export.test.mjs` checks that the
-event list matches MV's command format. It then runs the export in **vanilla** RPG Maker MV, with
-no Forkquill plugin, in headless Chrome, plays it to the end, and checks the choices, variables
-and switches. The writer panel's export button downloads the same CommonEvents.json.
+`Game.rpgproject` so the MV editor can open the folder. The story uses stock event commands only.
+The one plugin in the export, `ForkquillLayout.js`, only sets window sizes: the lean 3-line message
+window and the compact choice list. It has no Forkquill runtime, and you can switch it off in the
+Plugin Manager. `tests/export.test.mjs` checks that the event list matches MV's command format, that
+pages have at most 3 lines and that portraits are cut-outs only. It then runs the export in RPG Maker
+MV in headless Chrome, plays it to the end, and checks the choices, variables, switches and window
+sizes, and that every line fits the message window. The writer panel's export button downloads the
+same CommonEvents.json.
 
 ## Monid usage and real cost
 
@@ -118,13 +135,12 @@ colour, spill is suppressed and the alpha gets a 1 px feather, so silver hair an
 their soft edges. Each cut-out is measured for halo (edge vs. inner brightness), key-colour spill,
 holes, see-through areas inside the character, the share of semi-transparent pixels, and an opaque
 torso (a bust reaches the bottom of the frame, so clothing in the key colour cannot pass by being
-keyed away). A portrait that fails gets one retry. If both tries fail, the order is:
+keyed away). A portrait that fails gets one retry (demo tool; live mode tries once). If it still
+fails, the game uses a passing cut-out of the same character from another scene. If there is none,
+it shows **no portrait**: the line is text only. There is no box or framed fallback anywhere (game,
+live mode, MV export). Tests fail if any active asset is a framed, `_bust` or `_navy` picture.
 
-1. a **framed bust** with the backdrop keyed to the message-window navy (#1b2a44), shown in a native
-   MV window frame, if the character's interior survived the key; otherwise
-2. a passing cut-out of the same character from another scene.
-
-There is no light or white box in any case. In the demo, 3 of 7 portraits passed (2 Isolde, 1 Bram).
+In the demo, 3 of 7 portraits passed (2 Isolde, 1 Bram).
 The 4 that failed twice had pink blush, purple rim light in dark hair, or a gradient backdrop, all of
 which partly key away (4-40 % of the interior see-through, limit 2 %). Those use a passing portrait of
 the same character. All attempts and their measurements are kept in `cache/assets.json`
@@ -165,7 +181,8 @@ npm run serve:static   # check it at http://127.0.0.1:4319
 Tests:
 
 ```
-npm test                         # unit + Monid cache + MV export (runs vanilla MV headless)
+npm test                         # unit + Monid cache + MV export (runs the export in MV headless)
+node tests/lean-shots.mjs lean   # layout screenshots + window sizes / screen coverage (needs npm run serve)
 node tests/e2e.mjs fixture       # renderer e2e (needs npm run serve; FORKQUILL_MONID=off for no spend)
 node tests/e2e.mjs live          # same with a real model
 node tests/e2e.mjs recorded      # replay with original timing

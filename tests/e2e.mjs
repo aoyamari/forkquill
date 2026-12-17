@@ -33,9 +33,25 @@ const state = () => page.evaluate(() => {
     writingOpen: !!(w && w.writing.isOpen()), var1: $gameVariables.value(1), var2: $gameVariables.value(2),
     switchNames: $dataSystem.switches.slice(1, 8), switches: [1, 2, 3, 4, 5, 6, 7].map((i) => $gameSwitches.value(i)),
     pictures: [1, 2].map((i) => $gameScreen.picture(i) && $gameScreen.picture(i).name()),
-    msgOpen: !!(mw && mw.openness > 0), layout: layoutCheck(),
-    framed: !!(d.framedName && $gameScreen.picture(2) && $gameScreen.picture(2).name() === d.framedName), frameOpen: !!(w && w.frame && w.frame.isOpen()),
+    msgOpen: !!(mw && mw.openness > 0), hold: !!(mw && mw._fqHold), layout: layoutCheck(), lean: leanCheck(),
+    // a box portrait (grey/navy bust, framed picture) must never be on screen
+    box: !!($gameScreen.picture(2) && /_(bust|navy)|framed/i.test($gameScreen.picture(2).name() || '')) || !!w.frame || !!w.prompt,
   };
+  // Lean layout: 32 px one-line status bar, 3-line message window (114 px) at the bottom, full width;
+  // compact choice list (<= 45% of the width) on the left, directly above the message window.
+  function leanCheck() {
+    const L = ForkquillLayout.LAYOUT, p = [];
+    if (w.status.height !== L.statusH) p.push(`status bar ${w.status.height}px`);
+    if (mw && mw.height !== L.msgH()) p.push(`message window ${mw.height}px`);
+    if (mw && mw.standardFontSize() !== 22) p.push(`message font ${mw.standardFontSize()}px`);
+    const c = w.choices;
+    if (c.isOpen()) {
+      if (c.width > Math.floor(Graphics.boxWidth * 0.45)) p.push(`choices ${c.width}px wide`);
+      if (c.x !== L.margin || c.y + c.height !== L.msgTop()) p.push(`choices at ${c.x},${c.y}+${c.height}`);
+      if (c.height !== c.fittingHeight(c.maxItems())) p.push(`choices height ${c.height} for ${c.maxItems()} rows`);
+    }
+    return p;
+  }
   // Layout check: no window may cover the portrait's face (top 45% of the sprite); the face must sit
   // between the status bar and the message window; the status bar must not touch the portrait at all.
   function layoutCheck() {
@@ -46,13 +62,13 @@ const state = () => page.evaluate(() => {
     const hit = (a, b) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
     const rect = (win) => ({ x: win.x, y: win.y, width: win.width, height: win.height });
     const v = [];
-    const wins = { status: w.status, writing: w.writing, prompt: w.prompt, choices: w.choices, message: mw };
+    const wins = { status: w.status, writing: w.writing, choices: w.choices, message: mw };
     for (const [name, win] of Object.entries(wins)) {
       if (!win || (name !== 'status' && win.openness <= 0)) continue;
       if (hit(rect(win), face)) v.push(`${name} covers face`);
     }
     if (hit(rect(w.status), pr)) v.push('status bar overlaps portrait');
-    const msgTop = Graphics.boxHeight - 180;
+    const msgTop = ForkquillLayout.LAYOUT.msgTop();
     if (face.y + face.height > msgTop) v.push('face goes under the message window area');
     if (pr.y < w.status.y + w.status.height) v.push('head under the status bar');
     if (mw && (mw.y !== msgTop || mw.width !== Graphics.boxWidth)) v.push(`message window not at bottom/full width (y=${mw.y}, w=${mw.width})`);
@@ -60,10 +76,11 @@ const state = () => page.evaluate(() => {
   }
 });
 const layoutLog = { samples: 0, withPortrait: 0, violations: [] };
+const finals = []; // state when each branch's menu takes input
 function noteLayout(s, label) {
   layoutLog.samples++;
-  if (s.framed) layoutLog.framedSamples = (layoutLog.framedSamples || 0) + 1;
-  if (s.framed && s.frameOpen) layoutLog.framedWithFrame = (layoutLog.framedWithFrame || 0) + 1;
+  if (s.box) layoutLog.boxSamples = (layoutLog.boxSamples || 0) + 1;
+  for (const v of s.lean) { layoutLog.lean = layoutLog.lean || []; if (layoutLog.lean.length < 20) layoutLog.lean.push(`${label}: ${v}`); }
   if (s.layout.portrait) layoutLog.withPortrait++;
   for (const v of s.layout.violations) if (layoutLog.violations.length < 20) layoutLog.violations.push(`${label}: ${v} ${JSON.stringify(s.layout.rects)}`);
 }
@@ -98,6 +115,7 @@ async function playBranch(label) {
   // menus can become active before the portrait finishes loading: give the art a moment, then sample again
   for (let i = 0; i < 40 && !(await state()).layout.portrait; i++) await page.waitForTimeout(100);
   const fin = await state(); noteLayout(fin, label);
+  finals.push({ label, hold: fin.hold, msgOpen: fin.msgOpen, menuActive: fin.menuActive });
   if (fin.menuActive && fin.layout.portrait && !shots.menu) { shots.menu = true; await shot(`${label}-layout-choices-portrait`); }
   await shot(`${label}-choices-final`);
   return s;
@@ -159,11 +177,18 @@ const checks = {
   source: [b1.sourceLabel, b2.sourceLabel],
   errors,
 };
-checks.framedOk = !layoutLog.framedSamples || layoutLog.framedWithFrame > 0; // framed busts must get their native frame
+// no box portraits anywhere: never on screen, never delivered as an asset
+checks.noBox = !layoutLog.boxSamples && !L.some((e) => e.type === 'asset' && /_(bust|navy)|framed/i.test(e.name || ''));
+checks.leanLayout = !(layoutLog.lean || []).length;
+// the scene's last page (the prompt, or the last line when it already asks the question) stays in the
+// message window while the menu takes the pick
+checks.lastPageHeldWithMenu = finals.length > 0 && finals.every((f) => f.menuActive && f.hold && f.msgOpen);
+checks.prompts = L.filter((e) => e.type === 'prompt').map((e) => (e.shown ? 'shown' : e.duplicate ? 'already in last line' : 'empty'));
+checks.finals = finals;
 report.checks = checks;
 writeFileSync(`${out}/${prefix}report.json`, JSON.stringify(report, null, 1));
 console.log(JSON.stringify(checks, null, 1));
 await browser.close();
-const pass = checks.framedOk && layoutLog.violations.length === 0 && layoutCheckDetectsOverlap !== false && checks.writingIndicatorBeforeFirstChunk && checks.menuOpenedWhileStreaming && checks.pickRoundTrip && errors.length === 0;
+const pass = checks.noBox && checks.leanLayout && checks.lastPageHeldWithMenu && layoutLog.violations.length === 0 && layoutCheckDetectsOverlap !== false && checks.writingIndicatorBeforeFirstChunk && checks.menuOpenedWhileStreaming && checks.pickRoundTrip && errors.length === 0;
 console.log(pass ? 'E2E PASS' : 'E2E FAIL');
 process.exit(pass ? 0 : 1);

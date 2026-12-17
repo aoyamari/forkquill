@@ -1,10 +1,8 @@
 // Portrait quality decisions, shared by the live server and the demo regeneration tools.
-// Order: a chroma cut-out that passes the matte checks; else a framed bust with the backdrop keyed to
-// message-window navy (only if the character's interior survived the key); else a passing cut-out of
-// the same character from another scene; else the navy bust anyway. Never a light box.
-import { processPortrait, processPortraitFramedNavy, matteStats, mattePasses, MATTE_LIMITS } from './imaging.mjs';
-
-export const interiorOk = (m) => Boolean(m) && m.holes <= MATTE_LIMITS.holes && m.translucent <= MATTE_LIMITS.translucent;
+// Cut-out portraits only: a magenta-key cut-out that passes the matte checks, else a passing cut-out of
+// the same character from another scene, else NO portrait (the line is shown as text only). There is no
+// box fallback of any kind.
+import { processPortrait, matteStats, mattePasses } from './imaging.mjs';
 
 /** Key + measure one generated portrait (original JPEG bytes). */
 export function measureAttempt(raw) {
@@ -13,17 +11,14 @@ export function measureAttempt(raw) {
   return { processed, matte, key: processed.mask === 'chroma' ? processed.key : null, pass: Boolean(matte && mattePasses(matte)) };
 }
 
-/**
- * Fallback for a portrait whose attempts all failed. `attempts` carry { matte }; `siblingKey` is the
- * asset key of a passing cut-out of the same character (or null).
- */
-export function chooseFallback(attempts, siblingKey) {
-  const keyed = attempts.filter((a) => a.matte).sort((x, y) => (x.matte.holes + x.matte.translucent) - (y.matte.holes + y.matte.translucent));
-  const best = keyed[0];
-  if (best && interiorOk(best.matte)) return { mode: 'framed', attempt: best, reason: 'cut-out failed, interior intact: navy framed bust' };
-  if (siblingKey) return { mode: 'alias', of: siblingKey, reason: 'cut-out and navy bust failed: passing portrait of the same character from another scene' };
-  if (best) return { mode: 'framed', attempt: best, reason: 'no passing portrait of this character: navy framed bust (interior damaged)' };
-  return { mode: 'none', reason: 'no chroma backdrop: plain cut-out' };
+/** Fallback for a portrait whose attempts all failed: `siblingKey` is the asset key of a passing cut-out
+ * of the same character (or null). */
+export function chooseFallback(siblingKey) {
+  if (siblingKey) return { mode: 'alias', of: siblingKey, reason: 'cut-out failed: passing portrait of the same character from another scene' };
+  return { mode: 'none', reason: 'cut-out failed and no passing portrait of this character: no portrait (text only)' };
 }
 
-export { processPortraitFramedNavy };
+/** Asset entries that would put a box on screen (framed/navy/grey bust). Must always be empty. */
+export function boxAssets(index) {
+  return Object.entries(index).filter(([, e]) => e && (e.mask === 'framed' || e.framedFile || e.fill || /_(bust|navy)|framed/i.test(String(e.file || '')))).map(([k]) => k);
+}

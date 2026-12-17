@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { createParser } from '@openuidev/lang-core';
 import { library, ROOT as ROOT_COMPONENT } from '../src/library.mjs';
 import { assetKey, storyKey } from '../src/keys.mjs';
-import { measureAttempt, chooseFallback, processPortraitFramedNavy } from '../server/portraits.mjs';
+import { measureAttempt, chooseFallback } from '../server/portraits.mjs';
 
 export const ROOT = new URL('..', import.meta.url).pathname;
 export const CACHE = join(ROOT, 'cache');
@@ -40,15 +40,15 @@ export function migrate(e) {
 }
 
 /**
- * Final file per demo portrait from its magenta attempts:
- *  1. a passing magenta cut-out;
- *  2. else chooseFallback: navy framed bust / passing cut-out of the same character / navy bust anyway.
- * Writes the picture files and updates the entries. Returns rows for a report.
+ * Final file per demo portrait from its magenta attempts: a passing magenta cut-out, else a passing
+ * cut-out of the same character from another scene (alias), else no portrait (file null, text only).
+ * Never a box. Rewrites the cut-out files and updates the entries. Returns rows for a report.
  */
 export function applyDecisions(idx, used) {
   const rows = [], failing = [];
-  for (const [k, { character }] of used) {
+  for (const [k] of used) {
     const e = migrate(idx[k]);
+    delete e.framedFile; delete e.fill;
     const magenta = e.attempts.filter((a) => a.key === 'magenta');
     for (const a of magenta) { // re-measure from the original (deterministic) and rewrite the cut-out file
       const m = measureAttempt(readFileSync(join(CACHE, 'originals', a.original)));
@@ -57,31 +57,20 @@ export function applyDecisions(idx, used) {
       writeFileSync(join(PICS, a.file), m.processed.bytes);
     }
     const ok = magenta.find((a) => a.pass);
-    if (ok) Object.assign(e, { file: ok.file, mask: 'chroma', framedFile: null, aliasOf: null, fill: null, decision: `magenta cut-out passed (attempt ${ok.n})` });
+    if (ok) Object.assign(e, { file: ok.file, mask: 'chroma', aliasOf: null, decision: `magenta cut-out passed (attempt ${ok.n})` });
     else failing.push(k);
   }
   for (const k of failing) {
     const e = idx[k], character = used.get(k).character;
-    const magenta = e.attempts.filter((a) => a.key === 'magenta');
     const sibling = [...used.keys()].find((o) => o !== k && used.get(o).character === character && idx[o].mask === 'chroma' && !idx[o].aliasOf);
-    const fb = chooseFallback(magenta, sibling || null);
-    if (fb.mode === 'framed') {
-      const h = fb.attempt.original.replace(/\.jpg$/, '');
-      const f = processPortraitFramedNavy(readFileSync(join(CACHE, 'originals', fb.attempt.original)));
-      const file = `fq_${h}_navy.png`, framedFile = `fq_${h}_navy_framed.png`;
-      writeFileSync(join(PICS, file), f.bytes);
-      writeFileSync(join(PICS, framedFile), f.framedBytes);
-      Object.assign(e, { file, framedFile, mask: 'framed', fill: 'navy', aliasOf: null, decision: `${fb.reason} (from attempt ${fb.attempt.n})` });
-    } else if (fb.mode === 'alias') {
-      Object.assign(e, { file: idx[sibling].file, framedFile: null, mask: 'chroma', fill: null, aliasOf: sibling, decision: fb.reason });
-    } else {
-      throw new Error(`${k}: no magenta attempt to fall back on`);
-    }
+    const fb = chooseFallback(sibling || null);
+    if (fb.mode === 'alias') Object.assign(e, { file: idx[sibling].file, mask: 'chroma', aliasOf: sibling, decision: fb.reason });
+    else Object.assign(e, { file: null, mask: 'none', aliasOf: null, decision: fb.reason });
   }
   for (const [k, { character }] of used) {
     const e = idx[k];
     const last = e.attempts.filter((a) => a.key === 'magenta');
-    rows.push({ character, final: e.mask + (e.fill ? `/${e.fill}` : '') + (e.aliasOf ? ' (alias)' : ''), file: e.file, attempts: last.map((a) => `${a.n}:${a.pass ? 'pass' : 'fail'}`).join(' '), ...(last.at(-1)?.matte || {}) });
+    rows.push({ character, final: e.mask + (e.aliasOf ? ' (alias)' : ''), file: e.file, attempts: last.map((a) => `${a.n}:${a.pass ? 'pass' : 'fail'}`).join(' '), ...(last.at(-1)?.matte || {}) });
   }
   return rows;
 }

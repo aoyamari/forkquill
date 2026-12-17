@@ -36,7 +36,6 @@
       "mask": "key",
       "runId": "01MA02EYYHY1D42E4H6KNMZWWD"
     },
-    "framedFile": null,
     "attempts": [
       {
         "key": "green",
@@ -83,7 +82,6 @@
         "recovered": "GET /v1/runs"
       }
     ],
-    "fill": null,
     "aliasOf": null,
     "decision": "magenta cut-out passed (attempt 1)"
   },
@@ -116,7 +114,6 @@
       "mask": "key",
       "runId": "01MA02EZ85W2F9XCCXFAFGAM2A"
     },
-    "framedFile": null,
     "attempts": [
       {
         "key": "green",
@@ -163,7 +160,6 @@
       }
     ],
     "aliasOf": null,
-    "fill": null,
     "decision": "magenta cut-out passed (attempt 1)"
   },
   "portrait|Isolde|weathered ferrywoman with a grey braid and a sharp, expectant gaze": {
@@ -188,7 +184,6 @@
       "mask": "key",
       "runId": "01MA02F9K7VG2HDQ9W7D8QYKEQ"
     },
-    "framedFile": null,
     "attempts": [
       {
         "key": "green",
@@ -235,7 +230,6 @@
       }
     ],
     "aliasOf": null,
-    "fill": null,
     "decision": "magenta cut-out passed (attempt 1)"
   },
   "background||a dark ferry deck illuminated by a flickering lantern, surrounding black ice cracked like spiderwebs": {
@@ -297,7 +291,6 @@
       "mask": "key",
       "runId": "01MA02TQZCHRWE48Q5873M25P1"
     },
-    "framedFile": null,
     "attempts": [
       {
         "key": "green",
@@ -367,9 +360,8 @@
         "at": "2026-12-17T01:25:50.698Z"
       }
     ],
-    "fill": null,
     "aliasOf": "portrait|Bram|a young man with a frost-bitten scarf, dark hair, nervous eyes",
-    "decision": "cut-out and navy bust failed: passing portrait of the same character from another scene"
+    "decision": "cut-out failed: passing portrait of the same character from another scene"
   },
   "portrait|Isolde|a weathered ferrywoman in her fifties, grey braid, heavy wool coat": {
     "kind": "portrait",
@@ -393,7 +385,6 @@
       "mask": "key",
       "runId": "01MA02TQGS5JGR8NTQNR6F2Q51"
     },
-    "framedFile": null,
     "attempts": [
       {
         "key": "green",
@@ -463,9 +454,8 @@
         "at": "2026-12-17T01:26:42.234Z"
       }
     ],
-    "fill": null,
     "aliasOf": "portrait|Isolde|a weathered ferrywoman in her fifties, grey braid, heavy wool coat, lantern in hand",
-    "decision": "cut-out and navy bust failed: passing portrait of the same character from another scene"
+    "decision": "cut-out failed: passing portrait of the same character from another scene"
   },
   "background||the ferry deck, dark lake water churning against jagged ice, a swaying lantern casting long shadows": {
     "kind": "background",
@@ -504,7 +494,6 @@
       "mask": "key",
       "runId": "01MA02V17HW5MEV19YHXNPT1C8"
     },
-    "framedFile": null,
     "attempts": [
       {
         "key": "green",
@@ -574,9 +563,8 @@
         "at": "2026-12-17T01:27:33.399Z"
       }
     ],
-    "fill": null,
     "aliasOf": "portrait|Bram|a young man with a frost-bitten scarf, dark hair, nervous eyes",
-    "decision": "cut-out and navy bust failed: passing portrait of the same character from another scene"
+    "decision": "cut-out failed: passing portrait of the same character from another scene"
   },
   "background||a dark, frozen lake under a pale moon with jagged ice floes grinding against the hull": {
     "kind": "background",
@@ -622,7 +610,6 @@
       "mask": "key",
       "runId": "01MA02WZGBJQ9SFP94N6Z8WXE5"
     },
-    "framedFile": null,
     "attempts": [
       {
         "key": "green",
@@ -692,9 +679,8 @@
         "at": "2026-12-17T01:28:17.906Z"
       }
     ],
-    "fill": null,
     "aliasOf": "portrait|Bram|a young man with a frost-bitten scarf, dark hair, nervous eyes",
-    "decision": "cut-out and navy bust failed: passing portrait of the same character from another scene"
+    "decision": "cut-out failed: passing portrait of the same character from another scene"
   },
   "background||the ferry deck, ice shards glowing under the lanterns, dark freezing water swirling beneath the hull": {
     "kind": "background",
