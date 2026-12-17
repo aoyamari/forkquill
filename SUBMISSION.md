@@ -20,4 +20,4 @@ All generated art goes through Monid: minimax `/v1/image_generation` (MiniMax im
 
 - Live: https://forkquill.netlify.app (recorded demo; click "▶ Try LIVE" or press L for live mode)
 - GitHub: https://github.com/aoyamari/forkquill
-- Demo video (80 s, 1920x1080, AI voice-over, headless capture): https://github.com/aoyamari/forkquill/releases/tag/demo-v1
+- Demo video (80 s, 1920x1080, AI voice-over, headless capture): https://youtu.be/Cou3PSDCH2U (mp4 + subtitles mirror: https://github.com/aoyamari/forkquill/releases/tag/demo-v1)

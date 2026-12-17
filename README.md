@@ -7,6 +7,8 @@ be exported as ordinary RPG Maker MV events.
 
 **Play it:** https://forkquill.netlify.app (recorded demo; click **▶ Try LIVE** in the status bar or press L for live mode; **⛶ Fullscreen** or F for full screen)
 
+**Demo video (80 s):** https://youtu.be/Cou3PSDCH2U
+
 Live mode: up to 200 AI scenes/day, then falls back to the recorded demo.
 
 - Renderer: the official `@openuidev/lang-core` streaming parser runs inside the MV runtime. Each
