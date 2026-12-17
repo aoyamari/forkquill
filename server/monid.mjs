@@ -13,18 +13,31 @@ const TERMINAL = ['COMPLETED', 'FAILED', 'BLOCKED', 'STOPPED', 'TIMED_OUT'];
 // subject_reference [{type: "character", image_file: <data URL>}] keeps a character's face across scenes
 // (same $0.0035 per result per inspect: "independent of mode or model").
 export const IMAGE_TOOL = { provider: 'minimax', endpoint: '/v1/image_generation', estimateUsd: 0.0035 };
-// Portraits are generated on a chroma key so the cut-out works for light hair and white clothes too.
-// Green by default; magenta when the character description itself mentions green.
-export const chromaKeyFor = (description) => (/green/i.test(String(description)) ? 'magenta' : 'green');
-export const portraitStyle = (key) => key === 'magenta'
-  ? 'visual novel character portrait, upper body, centered, facing the viewer, soft painterly anime style, character on a solid pure chroma magenta (#FF00FF) background, flat, no shadows, no magenta on the character, no props, no text'
-  : 'visual novel character portrait, upper body, centered, facing the viewer, soft painterly anime style, character on a solid pure chroma green (#00FF00) background, flat, no shadows, no green on the character, no props, no text';
-export const PORTRAIT_STYLE = portraitStyle('green');
+// Portraits are generated on a flat MAGENTA key for every character (image-01 kept putting green on
+// clothes when the key was green). A character can carry a locked costume palette (cast "costume" in
+// the story file, copied to cache/characters.json); the scene's portrait text then only adds the
+// expression, so outfits and colours stay the same in every scene.
+export const PORTRAIT_KEY = 'magenta';
+const EXPRESSION = /\b(eyes?|gaze|stare|staring|glare|expression|look(ing)?|sharp|smil\w*|frown\w*|scowl\w*|grin\w*|tears?|nervous|anxious|worried|wary|determined|stern|angry|sad|tired|weary|calm|expectant|suspicious|afraid|scared|shock\w*|surprise\w*)\b/i;
+/** Expression fragments of a scene portrait description, e.g. "nervous, wide eyes". */
+export function expressionOf(description) {
+  return String(description || '').split(/,|\band\b|\bwith\b/i)
+    .map((s) => s.trim().replace(/^(a|an|his|her|their)\s+/i, ''))
+    .filter((s) => s && EXPRESSION.test(s)).join(', ');
+}
+export function portraitPrompt(description, { character, costume, hasReference } = {}) {
+  const who = costume
+    ? [character, costume, expressionOf(description), 'no green, teal, sage, pink or purple anywhere on the character'].filter(Boolean).join(', ')
+    : String(description || '').slice(0, 600);
+  return `${who}, anime cel-shaded bust portrait, ${hasReference ? 'same art style as reference, ' : ''}on a flat solid pure magenta (#FF00FF) background, no shadows, no gradient, no magenta or pink on the character, no props, no text`;
+}
 export const BACKGROUND_STYLE = 'visual novel background art, wide establishing shot, no people, no text, soft painterly style';
-export function imageInput(kind, prompt, { referenceDataUrl } = {}) {
+export function imageInput(kind, prompt, { referenceDataUrl, character, costume } = {}) {
   const input = {
     model: 'image-01',
-    prompt: `${String(prompt).slice(0, 1200)}. ${kind === 'portrait' ? portraitStyle(chromaKeyFor(prompt)) : BACKGROUND_STYLE}`,
+    prompt: kind === 'portrait'
+      ? portraitPrompt(prompt, { character, costume, hasReference: Boolean(referenceDataUrl) })
+      : `${String(prompt).slice(0, 1200)}. ${BACKGROUND_STYLE}`,
     aspect_ratio: kind === 'portrait' ? '3:4' : '4:3',
     response_format: 'base64',
     n: 1,

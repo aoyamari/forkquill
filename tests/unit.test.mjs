@@ -12,7 +12,10 @@ import { branchKey, storyKey, assetKey, hash16 } from '../src/keys.mjs';
 import { EXAMPLES, exampleIndex, systemPrompt, userMessage } from '../src/prompt.mjs';
 import { streamStats } from '../server/providers.mjs';
 import { Monid } from '../server/monid.mjs';
-import { processBackground, processPortrait, processPortraitFramed, matteStats, mattePasses, BUST } from '../server/imaging.mjs';
+import { processBackground, processPortrait, processPortraitFramedNavy, matteStats, mattePasses, cornerLuminance, BUST } from '../server/imaging.mjs';
+import { chooseFallback } from '../server/portraits.mjs';
+import { portraitPrompt } from '../server/monid.mjs';
+import { decodePng } from '../tools/png.mjs';
 import { existsSync } from 'node:fs';
 
 let n = 0;
@@ -91,9 +94,10 @@ t('portrait whose background floods the subject falls back to a vignette', () =>
   assert.equal(r.mask, 'vignette');
 });
 
-// chroma-key portrait: silver hair + white scarf (the hard case for a light background) on green,
-// with soft anti-aliased edges; `cloth` lets a test put key-coloured clothing on the character.
-const chromaJpeg = ({ cloth = [245, 245, 245], key = [20, 190, 70] } = {}) => {
+// chroma-key portrait: silver hair + white scarf (the hard case for a light background) with soft
+// anti-aliased edges, on the magenta key (default) or green; `cloth` puts e.g. key-coloured clothing on.
+const MAGENTA = [255, 0, 255], GREEN = [20, 190, 70];
+const chromaJpeg = ({ cloth = [245, 245, 245], key = MAGENTA } = {}) => {
   const w = 360, h = 480, data = Buffer.alloc(w * h * 4);
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     const head = Math.hypot(x - 180, y - 200) - 110;
@@ -107,20 +111,42 @@ const chromaJpeg = ({ cloth = [245, 245, 245], key = [20, 190, 70] } = {}) => {
   return jpeg.encode({ data, width: w, height: h }, 90).data;
 };
 
-t('chroma key keeps silver hair and a white scarf: no halo, no spill, no holes, solid interior', () => {
+t('portrait prompt: magenta key, locked costume, expression only from the scene text', () => {
+  const p = portraitPrompt('a young man with a frost-bitten scarf and nervous, wide eyes', { character: 'Bram', costume: 'anime style, black spiky hair, charcoal grey coat, light grey scarf', hasReference: true });
+  assert.ok(p.startsWith('Bram, anime style, black spiky hair, charcoal grey coat, light grey scarf, nervous, wide eyes'), p);
+  for (const s of ['anime cel-shaded bust portrait', 'same art style as reference', 'flat solid pure magenta (#FF00FF) background', 'no shadows', 'no gradient', 'no magenta or pink on the character', 'no green, teal, sage, pink or purple']) assert.ok(p.includes(s), s);
+  assert.doesNotMatch(p, /frost-bitten/);
+  assert.ok(p.length <= 1500);
+});
+
+t('magenta key keeps silver hair and a white scarf: no halo, no spill, no holes, solid interior', () => {
   const r = processPortrait(chromaJpeg());
-  assert.equal(r.mask, 'chroma'); assert.equal(r.key, 'green');
+  assert.equal(r.mask, 'chroma'); assert.equal(r.key, 'magenta');
   const s = matteStats(r.rgba, r.key);
   assert.ok(mattePasses(s), JSON.stringify(s));
   const at = (x, y) => r.rgba.data[(y * r.rgba.width + x) * 4 + 3];
   assert.ok(at(180, 120) > 250 && at(180, 360) > 250, 'hair and scarf interior opaque');
   assert.ok(at(5, 5) < 5, 'background transparent');
+  // no magenta left in the semi-transparent edge pixels (spill suppression)
+  let worst = 0;
+  for (let p = 0; p < r.rgba.width * r.rgba.height; p++) {
+    const a = r.rgba.data[p * 4 + 3]; if (a < 26 || a > 229) continue;
+    const [R, G, B] = r.rgba.data.subarray(p * 4, p * 4 + 3); worst = Math.max(worst, Math.min(R, B) - G);
+  }
+  assert.ok(worst <= 8, `edge spill ${worst}`);
 });
 
-t('matte check rejects a character wearing the key colour (falls back to framed)', () => {
-  const r = processPortrait(chromaJpeg({ cloth: [60, 150, 80] }));
-  const s = matteStats(r.rgba, r.key);
-  assert.ok(!mattePasses(s), JSON.stringify(s));
+t('green key still works (older cached portraits)', () => {
+  const r = processPortrait(chromaJpeg({ key: GREEN }));
+  assert.equal(r.key, 'green'); assert.ok(mattePasses(matteStats(r.rgba, r.key)));
+});
+
+t('matte check rejects a character wearing the key colour (magenta coat, green coat on green)', () => {
+  for (const [cloth, key] of [[[200, 40, 190], MAGENTA], [[230, 70, 220], MAGENTA], [[60, 150, 80], GREEN]]) {
+    const r = processPortrait(chromaJpeg({ cloth, key }));
+    const s = matteStats(r.rgba, r.key);
+    assert.ok(!mattePasses(s), `${cloth} ${JSON.stringify(s)}`);
+  }
 });
 
 t('matte check rejects a light halo on the silhouette (edge-luminance control)', () => {
@@ -134,24 +160,48 @@ t('matte check rejects a light halo on the silhouette (edge-luminance control)',
   assert.ok(s.halo > 20 && !mattePasses(s), JSON.stringify(s));
 });
 
-t('framed bust fallback: opaque rectangular crop + export copy with the frame baked in', () => {
-  const f = processPortraitFramed(chromaJpeg());
-  assert.equal(f.mask, 'framed');
+t('navy framed bust: backdrop keyed to message-window navy (dark corners, no light box), frame copy', () => {
+  const f = processPortraitFramedNavy(chromaJpeg());
+  assert.equal(f.mask, 'framed'); assert.equal(f.fill, 'navy');
   assert.equal(f.bytes.readUInt32BE(16), BUST.w); assert.equal(f.bytes.readUInt32BE(20), BUST.h);
   assert.equal(f.framedBytes.readUInt32BE(16), BUST.w + BUST.pad * 2);
+  const img = decodePng(f.bytes);
+  assert.ok(cornerLuminance(img) < 60, `corner luminance ${cornerLuminance(img)}`);
+  const mid = (img.height * 0.3 | 0) * img.width + (img.width / 2 | 0);
+  assert.ok(img.data[mid * 4] > 150, 'silver hair kept bright inside the bust');
 });
 
-t('every demo portrait is a passing chroma cut-out or a framed bust, and its files exist (skipped without art)', () => {
+t('fallback order: navy bust if the interior survived, else a passing sibling, never nothing', () => {
+  const good = { holes: 0, translucent: 0.001 }, bad = { holes: 0.05, translucent: 0.3 };
+  assert.equal(chooseFallback([{ matte: good }], 'sib').mode, 'framed');
+  assert.deepEqual([chooseFallback([{ matte: bad }], 'sib').mode, chooseFallback([{ matte: bad }], 'sib').of], ['alias', 'sib']);
+  assert.equal(chooseFallback([{ matte: bad }], null).mode, 'framed');
+  assert.equal(chooseFallback([{ matte: bad }, { matte: good }], 'sib').attempt.matte, good);
+});
+
+t('7 demo portraits valid: decoded files pass the matte check, or are navy busts / same-character aliases (skipped without art)', () => {
   const idx = JSON.parse(readFileSync(new URL('../cache/assets.json', import.meta.url), 'utf8'));
   const pics = new URL('../game/img/pictures/', import.meta.url).pathname;
+  const demo = Object.entries(idx).filter(([, e]) => e.kind === 'portrait' && (e.attempts || []).some((a) => a.key === 'magenta'));
+  assert.equal(demo.length, 7);
   let n = 0;
-  for (const e of Object.values(idx)) {
-    if (e.kind !== 'portrait' || !e.chromaAttempt) continue;
-    assert.ok(e.mask === 'framed' || (e.mask === 'chroma' && e.chromaAttempt.pass), e.file);
-    if (e.mask === 'framed') assert.ok(e.framedFile);
-    if (existsSync(pics + e.file)) { assert.ok(!e.framedFile || existsSync(pics + e.framedFile)); n++; }
+  for (const [k, e] of demo) {
+    assert.doesNotMatch(e.file, /_bust\.png$/, 'no grey bust in use');
+    if (!existsSync(pics + e.file)) continue;
+    const img = decodePng(readFileSync(pics + e.file));
+    if (e.mask === 'chroma') {
+      const s = matteStats(img, 'magenta');
+      assert.ok(mattePasses(s), `${k} ${JSON.stringify(s)}`);
+      if (e.aliasOf) assert.equal(idx[e.aliasOf].file, e.file, k);
+      else assert.ok(e.attempts.some((a) => a.pass && a.file === e.file), k);
+    } else {
+      assert.equal(e.mask, 'framed', k); assert.equal(e.fill, 'navy', k);
+      assert.ok(cornerLuminance(img) < 80, `${k} corner luminance ${cornerLuminance(img)}`);
+      assert.ok(existsSync(pics + e.framedFile), e.framedFile);
+    }
+    n++;
   }
-  console.log(`   (demo portraits checked: ${n})`);
+  console.log(`   (demo portrait files checked: ${n})`);
 });
 
 t('every recorded demo scene is valid OpenUI Lang (Rule Zero: no prose, no parse errors)', () => {

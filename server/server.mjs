@@ -9,8 +9,9 @@ import { join, extname, normalize } from 'node:path';
 import { systemPrompt, userMessage, exampleIndex } from '../src/prompt.mjs';
 import { branchKey, storyKey, assetKey } from '../src/keys.mjs';
 import { providerConfig, streamChat, key } from './providers.mjs';
-import { Monid, hashOf, findImage, imageInput, IMAGE_TOOL } from './monid.mjs';
-import { processPortrait, processBackground, processPortraitFramed, matteStats, mattePasses } from './imaging.mjs';
+import { Monid, hashOf, findImage, imageInput, IMAGE_TOOL, PORTRAIT_KEY } from './monid.mjs';
+import { processBackground } from './imaging.mjs';
+import { measureAttempt, chooseFallback, processPortraitFramedNavy } from './portraits.mjs';
 
 const ROOT = new URL('..', import.meta.url).pathname;
 const GAME = join(ROOT, 'game');
@@ -141,7 +142,8 @@ async function asset(body) {
     const first = kind === 'portrait' && character ? chars[character] : null;
     const ref = first && existsSync(join(CACHE, 'originals', first.original))
       ? `data:image/jpeg;base64,${readFileSync(join(CACHE, 'originals', first.original)).toString('base64')}` : undefined;
-    const input = imageInput(kind, prompt, { referenceDataUrl: ref });
+    // Locked costume palette for this character (cache/characters.json "costume"), if any.
+    const input = imageInput(kind, prompt, { referenceDataUrl: ref, character, costume: chars[character]?.costume });
     const h = hashOf({ provider: IMAGE_TOOL.provider, endpoint: IMAGE_TOOL.endpoint, input: { ...input, subject_reference: ref ? first.hash : undefined } });
     const out = await monid.runWithRetry(IMAGE_TOOL.provider, IMAGE_TOOL.endpoint, input, { estimateUsd: IMAGE_TOOL.estimateUsd });
     stats.monidRunCalls++;
@@ -149,27 +151,38 @@ async function asset(body) {
     if (!img) throw new Error('Monid output had no image');
     const raw = img.b64 ? Buffer.from(img.b64, 'base64') : Buffer.from(await (await fetch(img.url)).arrayBuffer());
     writeFileSync(join(CACHE, 'originals', `${h}.jpg`), raw);
-    let processed = kind === 'portrait' ? processPortrait(raw) : processBackground(raw);
-    let file = `fq_${h}.${processed.ext}`, framedFile = null, matte = null;
-    // Portraits: chroma cut-out only if it passes the matte checks and the character is not already
-    // on the framed fallback; otherwise a framed bust (no keying).
+    let processed, file, framedFile = null, matte = null, decision = null, aliasOf = null, cutKey = null, pass = false;
     if (kind === 'portrait') {
-      matte = processed.mask === 'chroma' ? matteStats(processed.rgba, processed.key) : null;
-      const framedChar = character && readJson(charsPath, {})[character]?.framed;
-      if (framedChar || !matte || !mattePasses(matte)) {
-        processed = processPortraitFramed(raw);
-        file = `fq_${h}_bust.png`; framedFile = `fq_${h}_bust_framed.png`;
-        writeFileSync(join(GAME, 'img/pictures', framedFile), processed.framedBytes);
+      // Magenta-key cut-out if it passes the matte checks; else the shared fallback chain (navy framed
+      // bust, or a passing portrait of the same character, never a light box). No retry here: a retry
+      // would double the ~25 s wait during live play.
+      const m = measureAttempt(raw);
+      processed = m.processed; matte = m.matte; cutKey = m.key; pass = m.pass; file = `fq_${h}.png`;
+      writeFileSync(join(GAME, 'img/pictures', file), m.processed.bytes); // the cut-out, kept for comparison
+      if (!m.pass) {
+        const idxNow = readJson(assetsPath, {});
+        const sibling = Object.keys(idxNow).find((key) => { const e = idxNow[key]; return e.kind === 'portrait' && e.character === character && e.mask === 'chroma' && !e.aliasOf && (e.attempts || []).some((a) => a.pass && a.file === e.file); });
+        const fb = chooseFallback([{ matte }], sibling || null);
+        decision = fb.reason;
+        if (fb.mode === 'framed') {
+          processed = processPortraitFramedNavy(raw);
+          file = `fq_${h}_navy.png`; framedFile = `fq_${h}_navy_framed.png`;
+          writeFileSync(join(GAME, 'img/pictures', framedFile), processed.framedBytes);
+        } else if (fb.mode === 'alias') {
+          aliasOf = sibling; file = idxNow[sibling].file; processed = { mask: 'chroma', bytes: null };
+        }
       }
+    } else {
+      processed = processBackground(raw); file = `fq_${h}.${processed.ext}`;
     }
-    writeFileSync(join(GAME, 'img/pictures', file), processed.bytes);
-    const entry = { kind, character, prompt, file, framedFile, tool: TOOL, model: input.model, subjectReference: ref ? first.hash : null, runId: out.runId, costUsd: out.cost?.value ?? null, mask: processed.mask ?? null, matte, keyedRatio: processed.keyedRatio ?? null, bytes: processed.bytes.length, at: new Date().toISOString() };
+    if (processed.bytes) writeFileSync(join(GAME, 'img/pictures', file), processed.bytes);
+    const attempts = kind === 'portrait' ? [{ key: PORTRAIT_KEY, detected: cutKey, n: 1, file: `fq_${h}.png`, original: `${h}.jpg`, runId: out.runId, costUsd: out.cost?.value ?? null, matte, pass, at: new Date().toISOString() }] : undefined;
+    const entry = { kind, character, prompt, file, framedFile, aliasOf, decision, tool: TOOL, model: input.model, subjectReference: ref ? first.hash : null, runId: out.runId, costUsd: out.cost?.value ?? null, mask: processed.mask ?? null, attempts, keyedRatio: processed.keyedRatio ?? null, at: new Date().toISOString() };
     const idx = readJson(assetsPath, {});
     idx[k] = entry;
     writeJson(assetsPath, idx);
     const latest = readJson(charsPath, {}); // re-read: other portrait jobs may have finished meanwhile
     if (kind === 'portrait' && character && !latest[character]) { latest[character] = { hash: h, original: `${h}.jpg`, prompt }; writeJson(charsPath, latest); }
-    if (kind === 'portrait' && character && framedFile && latest[character] && !latest[character].framed) { latest[character].framed = true; writeJson(charsPath, latest); }
     return { ...pub(entry), source: 'monid' };
   })();
   inflight.set(k, job);

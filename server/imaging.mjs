@@ -122,7 +122,7 @@ export function processPortrait(buf, { tolerance = 42 } = {}) {
  * of being cut. Edge pixels are then un-mixed against the key colour, F = (C - (1-a)K) / a, any
  * remaining spill is suppressed (G <= max(R,B), or min(R,B) <= G), and alpha gets a 1 px feather.
  */
-function chromaKey(img, K, key) {
+function chromaKey(img, K, key, { fades = true } = {}) {
   const { w, h, px } = img;
   const excess = (r, g, b) => (key === 'green' ? g - Math.max(r, b) : Math.min(r, b) - g);
   const level = (r, g, b) => (key === 'green' ? g : Math.min(r, b));
@@ -167,8 +167,8 @@ function chromaKey(img, K, key) {
   }
   a = f;
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    const bottom = 1 - smooth(0.9, 1.0, y / h);
-    const side = smooth(0, 0.04, Math.min(x, w - 1 - x) / w);
+    const bottom = fades ? 1 - smooth(0.9, 1.0, y / h) : 1;
+    const side = fades ? smooth(0, 0.04, Math.min(x, w - 1 - x) / w) : 1;
     px[(y * w + x) * 4 + 3] = 255 * a[y * w + x] * bottom * side;
   }
   const result = { bytes: img.png(), ext: 'png', keyedRatio: Number((keyed / (w * h)).toFixed(3)), mask: 'chroma', key };
@@ -226,8 +226,12 @@ export function matteStats({ data, width: w, height: h }, key = 'green') {
     const y = Math.floor(p / w);
     if (!out[p] && d[p] >= 3 && y < h * 0.85) { inside++; if (A(p) < 240) translucent++; }
   }
+  // torso: a bust is cut by the bottom of the frame, so the lower centre must stay opaque; clothing in
+  // the key colour gets keyed away there while still touching the border (so it is not counted as holes)
+  let tn = 0, to = 0;
+  for (let y = Math.floor(h * 0.75); y < Math.floor(h * 0.85); y++) for (let x = Math.floor(w * 0.4); x < Math.ceil(w * 0.6); x++) { tn++; if (A(y * w + x) >= 250) to++; }
   const r1 = (v) => Number(v.toFixed(1));
-  return { halo: r1((en ? es / en : 0) - (inn ? is / inn : 0)), edgeLum: r1(en ? es / en : 0), innerLum: r1(inn ? is / inn : 0), spill: r1(en ? sp / en : 0), holes: Number((holes / (w * h)).toFixed(4)), translucent: Number((inside ? translucent / inside : 0).toFixed(4)), edgePx: en, edgeShare: Number((en / (w * h)).toFixed(4)) };
+  return { torso: Number((tn ? to / tn : 0).toFixed(3)), halo: r1((en ? es / en : 0) - (inn ? is / inn : 0)), edgeLum: r1(en ? es / en : 0), innerLum: r1(inn ? is / inn : 0), spill: r1(en ? sp / en : 0), holes: Number((holes / (w * h)).toFixed(4)), translucent: Number((inside ? translucent / inside : 0).toFixed(4)), edgePx: en, edgeShare: Number((en / (w * h)).toFixed(4)) };
 }
 
 /** Pass/fail used by tests and the regeneration tool. */
@@ -235,22 +239,48 @@ export function matteStats({ data, width: w, height: h }, key = 'green') {
 // i.e. key-coloured clothing or hair: the character itself got keyed.
 // edgeShare = semi-transparent pixels as a share of the frame: a clean silhouette is a thin line (~2%);
 // clothing or hair near the key colour turns into large semi-transparent areas (10-20%).
-export const MATTE_LIMITS = { halo: 20, spill: 8, holes: 0.01, translucent: 0.02, edgeShare: 0.05 };
-export const mattePasses = (s) => s.halo <= MATTE_LIMITS.halo && s.spill <= MATTE_LIMITS.spill && s.holes <= MATTE_LIMITS.holes && s.translucent <= MATTE_LIMITS.translucent && s.edgeShare <= MATTE_LIMITS.edgeShare;
+// torso = opaque share of the lower centre (75-85% height, middle 20% width); key-coloured clothing -> ~0.
+export const MATTE_LIMITS = { halo: 20, spill: 8, holes: 0.01, translucent: 0.02, edgeShare: 0.05, torso: 0.8 };
+export const mattePasses = (s) => (s.torso ?? 1) >= MATTE_LIMITS.torso && s.halo <= MATTE_LIMITS.halo && s.spill <= MATTE_LIMITS.spill && s.holes <= MATTE_LIMITS.holes && s.translucent <= MATTE_LIMITS.translucent && s.edgeShare <= MATTE_LIMITS.edgeShare;
 
 // --- framed bust fallback ------------------------------------------------------------------------
-// No keying at all: a rectangular head-and-shoulders crop shown inside a native MV window frame.
+// For a portrait whose cut-out failed the checks: a rectangular head-and-shoulders crop in a native
+// MV window frame. The crop's magenta background is replaced, with the same soft key, by the dark navy
+// of the message window, so the fallback never shows as a light box on a dark scene.
 export const BUST = { w: 256, h: 316, pad: 4 }; // fills a 264x324 window up to its frame lines
-export function processPortraitFramed(buf) {
+export const NAVY = [27, 42, 68]; // #1b2a44, message-window navy
+
+/** Key colour sampled from the left/right edges of a portrait (null if it is not a chroma backdrop). */
+export function keyOf(buf) {
+  const src = decodeImage(buf);
+  const img = resize(src, 90, 120);
+  let r = 0, g = 0, b = 0, n = 0;
+  for (const [cx, cy] of [[0, 0], [86, 0], [0, 60], [86, 60]]) for (let y = cy; y < cy + 4; y++) for (let x = cx; x < cx + 4; x++) {
+    const i = (y * 90 + x) * 4; r += img.px[i]; g += img.px[i + 1]; b += img.px[i + 2]; n++;
+  }
+  const K = [r / n, g / n, b / n];
+  const key = K[1] > 90 && K[1] - Math.max(K[0], K[2]) > 40 ? 'green' : Math.min(K[0], K[2]) > 90 && Math.min(K[0], K[2]) - K[1] > 40 ? 'magenta' : null;
+  return key ? { key, K } : null;
+}
+
+export function processPortraitFramedNavy(buf) {
+  const k = keyOf(buf);
+  if (!k) throw new Error('framed navy bust needs a chroma-key portrait');
   const src = decodeImage(buf);
   const sw = src.width * 0.76, sh = sw * (BUST.h / BUST.w);
   const crop = { sx: (src.width - sw) / 2, sy: Math.min(src.height * 0.03, src.height - sh), sw, sh: Math.min(sh, src.height) };
   const bust = resize(src, BUST.w, BUST.h, crop);
+  chromaKey(bust, k.K, k.key, { fades: false });
+  for (let p = 0; p < BUST.w * BUST.h; p++) {
+    const i = p * 4, a = bust.px[i + 3] / 255;
+    for (let c = 0; c < 3; c++) bust.px[i + c] = bust.px[i + c] * a + NAVY[c] * (1 - a);
+    bust.px[i + 3] = 255;
+  }
   // Export copy with the frame baked in, drawn like the game's windowskin frame (2 px light edge,
   // 1 px gold line) right around the bust, for vanilla MV where a picture cannot sit in a window.
   const W = BUST.w + BUST.pad * 2, H = BUST.h + BUST.pad * 2;
   const framed = new Img(W, H);
-  framed.fill((x, y) => [18 + y / 14, 22 + y / 12, 48 + y / 8, 235]);
+  framed.fill(() => [...NAVY, 255]);
   for (let y = 0; y < BUST.h; y++) for (let x = 0; x < BUST.w; x++) {
     const i = (y * BUST.w + x) * 4, o = ((y + BUST.pad) * W + x + BUST.pad) * 4;
     framed.px[o] = bust.px[i]; framed.px[o + 1] = bust.px[i + 1]; framed.px[o + 2] = bust.px[i + 2]; framed.px[o + 3] = 255;
@@ -259,5 +289,16 @@ export function processPortraitFramed(buf) {
     const e = Math.min(x, y, W - 1 - x, H - 1 - y);
     return e < 2 ? [236, 226, 196, 255] : e === 3 ? [190, 150, 80, 255] : null;
   });
-  return { bytes: bust.png(), framedBytes: framed.png(), ext: 'png', mask: 'framed', width: BUST.w, height: BUST.h };
+  const result = { bytes: bust.png(), framedBytes: framed.png(), ext: 'png', mask: 'framed', fill: 'navy', width: BUST.w, height: BUST.h };
+  Object.defineProperty(result, 'rgba', { value: { data: bust.px, width: BUST.w, height: BUST.h } });
+  return result;
+}
+
+/** Mean luminance of the two top corners (24x24) of an RGBA image: the box colour of a framed bust. */
+export function cornerLuminance({ data, width: w }) {
+  let s = 0, n = 0;
+  for (const cx of [0, w - 24]) for (let y = 0; y < 24; y++) for (let x = cx; x < cx + 24; x++) {
+    const i = (y * w + x) * 4; s += 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2]; n++;
+  }
+  return Number((s / n).toFixed(1));
 }

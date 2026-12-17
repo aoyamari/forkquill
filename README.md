@@ -87,11 +87,12 @@ and switches. The writer panel's export button downloads the same CommonEvents.j
 
 - Tool: `minimax /v1/image_generation`, image-01, 3:4 portraits and 4:3 backgrounds. Price from
   `/v1/inspect`: $0.0035 per image.
-- Real spend, read from the run responses (`cost.value`) in `cache/monid-ledger.json`: **33 runs,
-  $0.112 in total**. That is 9 runs ($0.028) for the spike, 17 runs ($0.0595) to build the demo story
-  and the final live test, and 7 runs ($0.0245) to regenerate the demo portraits on a chroma-key
-  background. One provider error (HTTP 502 inside a COMPLETED run) was not billed and was retried
-  once automatically. Wallet balance afterwards: $0.888 (from `/v1/wallet/balance`).
+- Real spend, read from the run responses (`cost.value`) in `cache/monid-ledger.json`: **44 runs,
+  $0.1505 in total**. That is 9 runs ($0.028) for the spike, 17 runs ($0.0595) to build the demo story
+  and the final live test, 7 runs ($0.0245) for a first chroma-green try at the demo portraits, and
+  11 runs ($0.0385) for the magenta portraits (7 portraits + 4 retries). One provider error (HTTP 502
+  inside a COMPLETED run) was not billed and was retried once automatically. Wallet balance
+  afterwards: $0.8495 (from `/v1/wallet/balance`).
 - Latency: 19.9–34.7 s per image. To hide it, Forkquill asks for the background the moment the root
   line parses, shows a placeholder, and fades the art in. "Prepare cast art" generates portraits
   before you play.
@@ -100,22 +101,35 @@ and switches. The writer panel's export button downloads the same CommonEvents.j
 - Background removal: Monid's cheapest remover (topaz `/image/remove-background`) costs $0.10 per
   image, more than the whole art budget per scene, so portraits are cut out locally.
 
-## Portraits: chroma key, with a framed fallback
+## Portraits: magenta chroma key, locked costumes
 
-Portraits are requested on a solid chroma-green background (magenta if the character's description
-mentions green). The keyer uses the colour distance to the key with a soft threshold, not a flood
-fill, so light hair and white clothes keep their soft edges. Edge pixels are un-mixed against the key
-colour, spill is suppressed and the alpha gets a 1 px feather. Each cut-out is then measured for
-edge brightness vs. the inner ring (halo), key-colour spill, holes, and see-through areas inside the
-character. If any portrait of a character fails, that character uses a **framed bust** instead: a
-rectangular crop, no keying, shown inside a native MV window frame next to the message window. In
-the vanilla-MV export the frame is baked into the picture.
+Every portrait is requested on a flat magenta (#FF00FF) background, with the character's first
+portrait as `subject_reference` so the face stays the same. Each cast member can carry a locked
+costume (`costume` in the story file): the prompt is then the costume plus only the expression from
+the scene text, e.g. *"Bram, anime style, black spiky hair, charcoal grey coat, light grey scarf,
+nervous, wide eyes, no green, teal, sage, pink or purple anywhere on the character, anime cel-shaded
+bust portrait, same art style as reference, on a flat solid pure magenta (#FF00FF) background, no
+shadows, no gradient, no magenta or pink on the character"*. Green was tried first and dropped:
+image-01 kept putting green on the clothes.
 
-In practice image-01 often ignores "no green on the character" (dark green coats, sage or teal
-scarves). In the demo, 6 of the 7 chroma portraits failed the checks, so both Isolde and Bram use
-framed busts, cropped from their original portraits. The chroma attempts and their measurements are
-kept in `cache/assets.json` (`chromaAttempt`). Re-run with `node tools/apply-portrait-fallback.mjs`
-(no Monid calls).
+The keyer is local, with no flood fill and no erosion. Alpha comes from the distance along the key
+axis (min(R,B) - G for magenta) with a soft threshold. Edge pixels are un-mixed against the key
+colour, spill is suppressed and the alpha gets a 1 px feather, so silver hair and light scarves keep
+their soft edges. Each cut-out is measured for halo (edge vs. inner brightness), key-colour spill,
+holes, see-through areas inside the character, the share of semi-transparent pixels, and an opaque
+torso (a bust reaches the bottom of the frame, so clothing in the key colour cannot pass by being
+keyed away). A portrait that fails gets one retry. If both tries fail, the order is:
+
+1. a **framed bust** with the backdrop keyed to the message-window navy (#1b2a44), shown in a native
+   MV window frame, if the character's interior survived the key; otherwise
+2. a passing cut-out of the same character from another scene.
+
+There is no light or white box in any case. In the demo, 3 of 7 portraits passed (2 Isolde, 1 Bram).
+The 4 that failed twice had pink blush, purple rim light in dark hair, or a gradient backdrop, all of
+which partly key away (4-40 % of the interior see-through, limit 2 %). Those use a passing portrait of
+the same character. All attempts and their measurements are kept in `cache/assets.json`
+(`attempts`, `decision`, `aliasOf`). Re-run the decisions with `node tools/apply-portrait-fallback.mjs`
+(no Monid calls). `tests/magenta-shots.mjs` takes the screenshots.
 
 ## Setup
 

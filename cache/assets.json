@@ -18,13 +18,13 @@
     "kind": "portrait",
     "character": "Isolde",
     "prompt": "a weathered ferrywoman in her fifties, grey braid, heavy wool coat, lantern in hand",
-    "file": "fq_2043a156fb7c47f5_bust.png",
+    "file": "fq_77bd1df9c58fd76c.png",
     "tool": "minimax /v1/image_generation",
     "model": "image-01",
     "subjectReference": "fd439e99f8f00b07",
     "runId": "01MA05DK48PC0PYG2AETXYJWF6",
     "costUsd": 0.0035,
-    "mask": "framed",
+    "mask": "chroma",
     "chroma": null,
     "keyedRatio": 0.543,
     "matte": null,
@@ -36,37 +36,68 @@
       "mask": "key",
       "runId": "01MA02EYYHY1D42E4H6KNMZWWD"
     },
-    "chromaAttempt": {
-      "file": "fq_71a08a9ed3e00d27.png",
-      "original": "71a08a9ed3e00d27.jpg",
-      "runId": "01MA05DK48PC0PYG2AETXYJWF6",
-      "costUsd": 0.0035,
-      "matte": {
-        "halo": -80.1,
-        "edgeLum": 25.1,
-        "innerLum": 105.3,
-        "spill": 0.7,
-        "holes": 0.0074,
-        "translucent": 0.2186,
-        "edgePx": 34228,
-        "edgeShare": 0.1981
+    "framedFile": null,
+    "attempts": [
+      {
+        "key": "green",
+        "n": 1,
+        "file": "fq_71a08a9ed3e00d27.png",
+        "original": "71a08a9ed3e00d27.jpg",
+        "runId": "01MA05DK48PC0PYG2AETXYJWF6",
+        "costUsd": 0.0035,
+        "matte": {
+          "halo": -80.1,
+          "edgeLum": 25.1,
+          "innerLum": 105.3,
+          "spill": 0.7,
+          "holes": 0.0074,
+          "translucent": 0.2186,
+          "edgePx": 34228,
+          "edgeShare": 0.1981
+        },
+        "pass": false
       },
-      "pass": false
-    },
-    "framedFile": "fq_2043a156fb7c47f5_bust_framed.png",
-    "bustSource": "2043a156fb7c47f5.jpg"
+      {
+        "key": "magenta",
+        "detected": "magenta",
+        "n": 1,
+        "file": "fq_77bd1df9c58fd76c.png",
+        "original": "77bd1df9c58fd76c.jpg",
+        "runId": "01MA0SJ3DW314X86KNF6N71D0Y",
+        "costUsd": 0.0035,
+        "prompt": "Isolde, anime style, silver hair in a side braid, dark brown leather coat, cream knit scarf, no green, teal, sage, pink or purple anywhere on the character, anime cel-shaded bust portrait, same art style as reference, on a flat solid pure magenta (#FF00FF) background, no shadows, no gradient, no magenta or pink on the character, no props, no text",
+        "subjectReference": "fd439e99f8f00b07",
+        "matte": {
+          "torso": 0.926,
+          "halo": -100.5,
+          "edgeLum": 75.2,
+          "innerLum": 175.7,
+          "spill": 0.8,
+          "holes": 0,
+          "translucent": 0.0137,
+          "edgePx": 3478,
+          "edgeShare": 0.0201
+        },
+        "pass": true,
+        "at": "2026-12-17T01:24:09.811Z",
+        "recovered": "GET /v1/runs"
+      }
+    ],
+    "fill": null,
+    "aliasOf": null,
+    "decision": "magenta cut-out passed (attempt 1)"
   },
   "portrait|Bram|a young man with a frost-bitten scarf, dark hair, nervous eyes": {
     "kind": "portrait",
     "character": "Bram",
     "prompt": "a young man with a frost-bitten scarf, dark hair, nervous eyes",
-    "file": "fq_75b0a9175c601fe7_bust.png",
+    "file": "fq_f508109ab9e84d4a.png",
     "tool": "minimax /v1/image_generation",
     "model": "image-01",
     "subjectReference": "75b0a9175c601fe7",
     "runId": "01MA05EBPAH57VZD80S0S827A7",
     "costUsd": 0.0035,
-    "mask": "framed",
+    "mask": "chroma",
     "chroma": "green",
     "keyedRatio": 0.422,
     "matte": {
@@ -85,37 +116,67 @@
       "mask": "key",
       "runId": "01MA02EZ85W2F9XCCXFAFGAM2A"
     },
-    "chromaAttempt": {
-      "file": "fq_4653b6ec0c79c653.png",
-      "original": "4653b6ec0c79c653.jpg",
-      "runId": "01MA05EBPAH57VZD80S0S827A7",
-      "costUsd": 0.0035,
-      "matte": {
-        "halo": -17.1,
-        "edgeLum": 36.6,
-        "innerLum": 53.8,
-        "spill": 1.6,
-        "holes": 0,
-        "translucent": 0.0537,
-        "edgePx": 5566,
-        "edgeShare": 0.0322
+    "framedFile": null,
+    "attempts": [
+      {
+        "key": "green",
+        "n": 1,
+        "file": "fq_4653b6ec0c79c653.png",
+        "original": "4653b6ec0c79c653.jpg",
+        "runId": "01MA05EBPAH57VZD80S0S827A7",
+        "costUsd": 0.0035,
+        "matte": {
+          "halo": -17.1,
+          "edgeLum": 36.6,
+          "innerLum": 53.8,
+          "spill": 1.6,
+          "holes": 0,
+          "translucent": 0.0537,
+          "edgePx": 5566,
+          "edgeShare": 0.0322
+        },
+        "pass": false
       },
-      "pass": false
-    },
-    "framedFile": "fq_75b0a9175c601fe7_bust_framed.png",
-    "bustSource": "75b0a9175c601fe7.jpg"
+      {
+        "key": "magenta",
+        "detected": "magenta",
+        "n": 1,
+        "file": "fq_f508109ab9e84d4a.png",
+        "original": "f508109ab9e84d4a.jpg",
+        "runId": "01MA0SJZV7BC3RR0817F2BG2MM",
+        "costUsd": 0.0035,
+        "prompt": "Bram, anime style, black spiky hair, charcoal grey coat, light grey scarf, nervous eyes, no green, teal, sage, pink or purple anywhere on the character, anime cel-shaded bust portrait, same art style as reference, on a flat solid pure magenta (#FF00FF) background, no shadows, no gradient, no magenta or pink on the character, no props, no text",
+        "subjectReference": "75b0a9175c601fe7",
+        "matte": {
+          "torso": 0.976,
+          "halo": -38.8,
+          "edgeLum": 41,
+          "innerLum": 79.8,
+          "spill": 0.2,
+          "holes": 0.0008,
+          "translucent": 0.0137,
+          "edgePx": 4372,
+          "edgeShare": 0.0253
+        },
+        "pass": true,
+        "at": "2026-12-17T01:24:35.527Z"
+      }
+    ],
+    "aliasOf": null,
+    "fill": null,
+    "decision": "magenta cut-out passed (attempt 1)"
   },
   "portrait|Isolde|weathered ferrywoman with a grey braid and a sharp, expectant gaze": {
     "kind": "portrait",
     "character": "Isolde",
     "prompt": "weathered ferrywoman with a grey braid and a sharp, expectant gaze",
-    "file": "fq_fd439e99f8f00b07_bust.png",
+    "file": "fq_b649cabb8c4899f7.png",
     "tool": "minimax /v1/image_generation",
     "model": "image-01",
     "subjectReference": "fd439e99f8f00b07",
     "runId": "01MA05F66AB3FSN7EETEAKWFQ4",
     "costUsd": 0.0035,
-    "mask": "framed",
+    "mask": "chroma",
     "chroma": null,
     "keyedRatio": 0.544,
     "matte": null,
@@ -127,25 +188,55 @@
       "mask": "key",
       "runId": "01MA02F9K7VG2HDQ9W7D8QYKEQ"
     },
-    "chromaAttempt": {
-      "file": "fq_52b1eefaf2cf8de1.png",
-      "original": "52b1eefaf2cf8de1.jpg",
-      "runId": "01MA05F66AB3FSN7EETEAKWFQ4",
-      "costUsd": 0.0035,
-      "matte": {
-        "halo": -34,
-        "edgeLum": 69.1,
-        "innerLum": 103.1,
-        "spill": 3,
-        "holes": 0.031,
-        "translucent": 0.2501,
-        "edgePx": 28261,
-        "edgeShare": 0.1635
+    "framedFile": null,
+    "attempts": [
+      {
+        "key": "green",
+        "n": 1,
+        "file": "fq_52b1eefaf2cf8de1.png",
+        "original": "52b1eefaf2cf8de1.jpg",
+        "runId": "01MA05F66AB3FSN7EETEAKWFQ4",
+        "costUsd": 0.0035,
+        "matte": {
+          "halo": -34,
+          "edgeLum": 69.1,
+          "innerLum": 103.1,
+          "spill": 3,
+          "holes": 0.031,
+          "translucent": 0.2501,
+          "edgePx": 28261,
+          "edgeShare": 0.1635
+        },
+        "pass": false
       },
-      "pass": false
-    },
-    "framedFile": "fq_fd439e99f8f00b07_bust_framed.png",
-    "bustSource": "fd439e99f8f00b07.jpg"
+      {
+        "key": "magenta",
+        "detected": "magenta",
+        "n": 1,
+        "file": "fq_b649cabb8c4899f7.png",
+        "original": "b649cabb8c4899f7.jpg",
+        "runId": "01MA0SKRZ4ECNQKY8BRFB348F7",
+        "costUsd": 0.0035,
+        "prompt": "Isolde, anime style, silver hair in a side braid, dark brown leather coat, cream knit scarf, sharp, expectant gaze, no green, teal, sage, pink or purple anywhere on the character, anime cel-shaded bust portrait, same art style as reference, on a flat solid pure magenta (#FF00FF) background, no shadows, no gradient, no magenta or pink on the character, no props, no text",
+        "subjectReference": "fd439e99f8f00b07",
+        "matte": {
+          "torso": 1,
+          "halo": -61.6,
+          "edgeLum": 101.7,
+          "innerLum": 163.3,
+          "spill": 0.2,
+          "holes": 0.0016,
+          "translucent": 0.0074,
+          "edgePx": 3457,
+          "edgeShare": 0.02
+        },
+        "pass": true,
+        "at": "2026-12-17T01:25:02.055Z"
+      }
+    ],
+    "aliasOf": null,
+    "fill": null,
+    "decision": "magenta cut-out passed (attempt 1)"
   },
   "background||a dark ferry deck illuminated by a flickering lantern, surrounding black ice cracked like spiderwebs": {
     "kind": "background",
@@ -181,13 +272,13 @@
     "kind": "portrait",
     "character": "Bram",
     "prompt": "a young man with a frost-bitten scarf and nervous, wide eyes",
-    "file": "fq_02e224b7f09626ab_bust.png",
+    "file": "fq_f508109ab9e84d4a.png",
     "tool": "minimax /v1/image_generation",
     "model": "image-01",
     "subjectReference": "75b0a9175c601fe7",
     "runId": "01MA05G0PGT1KD62MHKD6ER14D",
     "costUsd": 0.0035,
-    "mask": "framed",
+    "mask": "chroma",
     "chroma": "green",
     "keyedRatio": 0.604,
     "matte": {
@@ -206,37 +297,91 @@
       "mask": "key",
       "runId": "01MA02TQZCHRWE48Q5873M25P1"
     },
-    "chromaAttempt": {
-      "file": "fq_f30e9777af34dcb0.png",
-      "original": "f30e9777af34dcb0.jpg",
-      "runId": "01MA05G0PGT1KD62MHKD6ER14D",
-      "costUsd": 0.0035,
-      "matte": {
-        "halo": -17,
-        "edgeLum": 62.6,
-        "innerLum": 79.6,
-        "spill": 0,
-        "holes": 0,
-        "translucent": 0.0004,
-        "edgePx": 3421,
-        "edgeShare": 0.0198
+    "framedFile": null,
+    "attempts": [
+      {
+        "key": "green",
+        "n": 1,
+        "file": "fq_f30e9777af34dcb0.png",
+        "original": "f30e9777af34dcb0.jpg",
+        "runId": "01MA05G0PGT1KD62MHKD6ER14D",
+        "costUsd": 0.0035,
+        "matte": {
+          "halo": -17,
+          "edgeLum": 62.6,
+          "innerLum": 79.6,
+          "spill": 0,
+          "holes": 0,
+          "translucent": 0.0004,
+          "edgePx": 3421,
+          "edgeShare": 0.0198
+        },
+        "pass": true
       },
-      "pass": true
-    },
-    "framedFile": "fq_02e224b7f09626ab_bust_framed.png",
-    "bustSource": "02e224b7f09626ab.jpg"
+      {
+        "key": "magenta",
+        "detected": "magenta",
+        "n": 1,
+        "file": "fq_9308c6ee7d876ca4.png",
+        "original": "9308c6ee7d876ca4.jpg",
+        "runId": "01MA0SMJX6N8SR9YFHQ3VNBDX3",
+        "costUsd": 0.0035,
+        "prompt": "Bram, anime style, black spiky hair, charcoal grey coat, light grey scarf, nervous, wide eyes, no green, teal, sage, pink or purple anywhere on the character, anime cel-shaded bust portrait, same art style as reference, on a flat solid pure magenta (#FF00FF) background, no shadows, no gradient, no magenta or pink on the character, no props, no text",
+        "subjectReference": "75b0a9175c601fe7",
+        "matte": {
+          "torso": 0.977,
+          "halo": -30.4,
+          "edgeLum": 44.4,
+          "innerLum": 74.8,
+          "spill": 2.3,
+          "holes": 0.004,
+          "translucent": 0.154,
+          "edgePx": 12915,
+          "edgeShare": 0.0747
+        },
+        "pass": false,
+        "at": "2026-12-17T01:25:27.998Z"
+      },
+      {
+        "key": "magenta",
+        "detected": "magenta",
+        "n": 2,
+        "file": "fq_8bfa7c97fcc6175f.png",
+        "original": "8bfa7c97fcc6175f.jpg",
+        "runId": "01MA0SNC0HCQKB3XP198TQRYJ0",
+        "costUsd": 0.0035,
+        "prompt": "Bram, anime style, black spiky hair, charcoal grey coat, light grey scarf, nervous, wide eyes, no green, teal, sage, pink or purple anywhere on the character, anime cel-shaded bust portrait, same art style as reference, on a flat solid pure magenta (#FF00FF) background, no shadows, no gradient, no magenta or pink on the character, no props, no text",
+        "subjectReference": "75b0a9175c601fe7",
+        "matte": {
+          "torso": 1,
+          "halo": -100.8,
+          "edgeLum": 12.8,
+          "innerLum": 113.6,
+          "spill": 2.2,
+          "holes": 0.0004,
+          "translucent": 0.2412,
+          "edgePx": 21865,
+          "edgeShare": 0.1265
+        },
+        "pass": false,
+        "at": "2026-12-17T01:25:50.698Z"
+      }
+    ],
+    "fill": null,
+    "aliasOf": "portrait|Bram|a young man with a frost-bitten scarf, dark hair, nervous eyes",
+    "decision": "cut-out and navy bust failed: passing portrait of the same character from another scene"
   },
   "portrait|Isolde|a weathered ferrywoman in her fifties, grey braid, heavy wool coat": {
     "kind": "portrait",
     "character": "Isolde",
     "prompt": "a weathered ferrywoman in her fifties, grey braid, heavy wool coat",
-    "file": "fq_1efdd4fce8ed8111_bust.png",
+    "file": "fq_77bd1df9c58fd76c.png",
     "tool": "minimax /v1/image_generation",
     "model": "image-01",
     "subjectReference": "fd439e99f8f00b07",
     "runId": "01MA05GZ2MA4S5N69EF6PY9MKR",
     "costUsd": 0.0035,
-    "mask": "framed",
+    "mask": "chroma",
     "chroma": null,
     "keyedRatio": 0.602,
     "matte": null,
@@ -248,25 +393,79 @@
       "mask": "key",
       "runId": "01MA02TQGS5JGR8NTQNR6F2Q51"
     },
-    "chromaAttempt": {
-      "file": "fq_5c483a18ccc832dc.png",
-      "original": "5c483a18ccc832dc.jpg",
-      "runId": "01MA05GZ2MA4S5N69EF6PY9MKR",
-      "costUsd": 0.0035,
-      "matte": {
-        "halo": -32.8,
-        "edgeLum": 40.1,
-        "innerLum": 73,
-        "spill": 2.3,
-        "holes": 0.0102,
-        "translucent": 0.3746,
-        "edgePx": 21487,
-        "edgeShare": 0.1243
+    "framedFile": null,
+    "attempts": [
+      {
+        "key": "green",
+        "n": 1,
+        "file": "fq_5c483a18ccc832dc.png",
+        "original": "5c483a18ccc832dc.jpg",
+        "runId": "01MA05GZ2MA4S5N69EF6PY9MKR",
+        "costUsd": 0.0035,
+        "matte": {
+          "halo": -32.8,
+          "edgeLum": 40.1,
+          "innerLum": 73,
+          "spill": 2.3,
+          "holes": 0.0102,
+          "translucent": 0.3746,
+          "edgePx": 21487,
+          "edgeShare": 0.1243
+        },
+        "pass": false
       },
-      "pass": false
-    },
-    "framedFile": "fq_1efdd4fce8ed8111_bust_framed.png",
-    "bustSource": "1efdd4fce8ed8111.jpg"
+      {
+        "key": "magenta",
+        "detected": "magenta",
+        "n": 1,
+        "file": "fq_2288fb73f3f52928.png",
+        "original": "2288fb73f3f52928.jpg",
+        "runId": "01MA0SP2BZMN37X96QN1SBJ50M",
+        "costUsd": 0.0035,
+        "prompt": "Isolde, anime style, silver hair in a side braid, dark brown leather coat, cream knit scarf, no green, teal, sage, pink or purple anywhere on the character, anime cel-shaded bust portrait, same art style as reference, on a flat solid pure magenta (#FF00FF) background, no shadows, no gradient, no magenta or pink on the character, no props, no text",
+        "subjectReference": "fd439e99f8f00b07",
+        "matte": {
+          "torso": 1,
+          "halo": -77.5,
+          "edgeLum": 94.2,
+          "innerLum": 171.7,
+          "spill": 1.9,
+          "holes": 0,
+          "translucent": 0.0455,
+          "edgePx": 3283,
+          "edgeShare": 0.019
+        },
+        "pass": false,
+        "at": "2026-12-17T01:26:16.527Z"
+      },
+      {
+        "key": "magenta",
+        "detected": "magenta",
+        "n": 2,
+        "file": "fq_2d562ce85114b83f.png",
+        "original": "2d562ce85114b83f.jpg",
+        "runId": "01MA0SPVPAMGF6PPPA82D4J63G",
+        "costUsd": 0.0035,
+        "prompt": "Isolde, anime style, silver hair in a side braid, dark brown leather coat, cream knit scarf, no green, teal, sage, pink or purple anywhere on the character, anime cel-shaded bust portrait, same art style as reference, on a flat solid pure magenta (#FF00FF) background, no shadows, no gradient, no magenta or pink on the character, no props, no text",
+        "subjectReference": "fd439e99f8f00b07",
+        "matte": {
+          "torso": 0.987,
+          "halo": -78.7,
+          "edgeLum": 70.9,
+          "innerLum": 149.6,
+          "spill": 1.3,
+          "holes": 0,
+          "translucent": 0.0365,
+          "edgePx": 3744,
+          "edgeShare": 0.0217
+        },
+        "pass": false,
+        "at": "2026-12-17T01:26:42.234Z"
+      }
+    ],
+    "fill": null,
+    "aliasOf": "portrait|Isolde|a weathered ferrywoman in her fifties, grey braid, heavy wool coat, lantern in hand",
+    "decision": "cut-out and navy bust failed: passing portrait of the same character from another scene"
   },
   "background||the ferry deck, dark lake water churning against jagged ice, a swaying lantern casting long shadows": {
     "kind": "background",
@@ -287,13 +486,13 @@
     "kind": "portrait",
     "character": "Bram",
     "prompt": "a young man with a frost-bitten scarf, his dark hair matted with rime and nervous eyes darting toward the depths",
-    "file": "fq_cb57ad834aab395c_bust.png",
+    "file": "fq_f508109ab9e84d4a.png",
     "tool": "minimax /v1/image_generation",
     "model": "image-01",
     "subjectReference": "75b0a9175c601fe7",
     "runId": "01MA05J0R0000TEQXGFN8TX0DR",
     "costUsd": 0.0035,
-    "mask": "framed",
+    "mask": "chroma",
     "chroma": null,
     "keyedRatio": 0.451,
     "matte": null,
@@ -305,25 +504,79 @@
       "mask": "key",
       "runId": "01MA02V17HW5MEV19YHXNPT1C8"
     },
-    "chromaAttempt": {
-      "file": "fq_858746d74f9ff380.png",
-      "original": "858746d74f9ff380.jpg",
-      "runId": "01MA05J0R0000TEQXGFN8TX0DR",
-      "costUsd": 0.0035,
-      "matte": {
-        "halo": 65.8,
-        "edgeLum": 128.3,
-        "innerLum": 62.5,
-        "spill": 9.2,
-        "holes": 0.0014,
-        "translucent": 0.2144,
-        "edgePx": 16749,
-        "edgeShare": 0.0969
+    "framedFile": null,
+    "attempts": [
+      {
+        "key": "green",
+        "n": 1,
+        "file": "fq_858746d74f9ff380.png",
+        "original": "858746d74f9ff380.jpg",
+        "runId": "01MA05J0R0000TEQXGFN8TX0DR",
+        "costUsd": 0.0035,
+        "matte": {
+          "halo": 65.8,
+          "edgeLum": 128.3,
+          "innerLum": 62.5,
+          "spill": 9.2,
+          "holes": 0.0014,
+          "translucent": 0.2144,
+          "edgePx": 16749,
+          "edgeShare": 0.0969
+        },
+        "pass": false
       },
-      "pass": false
-    },
-    "framedFile": "fq_cb57ad834aab395c_bust_framed.png",
-    "bustSource": "cb57ad834aab395c.jpg"
+      {
+        "key": "magenta",
+        "detected": "magenta",
+        "n": 1,
+        "file": "fq_6d974209cd132b92.png",
+        "original": "6d974209cd132b92.jpg",
+        "runId": "01MA0SQMS9FK2E8DHDP2D0Y678",
+        "costUsd": 0.0035,
+        "prompt": "Bram, anime style, black spiky hair, charcoal grey coat, light grey scarf, nervous eyes darting toward the depths, no green, teal, sage, pink or purple anywhere on the character, anime cel-shaded bust portrait, same art style as reference, on a flat solid pure magenta (#FF00FF) background, no shadows, no gradient, no magenta or pink on the character, no props, no text",
+        "subjectReference": "75b0a9175c601fe7",
+        "matte": {
+          "torso": 0.924,
+          "halo": -59.7,
+          "edgeLum": 21.7,
+          "innerLum": 81.4,
+          "spill": 0.9,
+          "holes": 0.009,
+          "translucent": 0.0889,
+          "edgePx": 12463,
+          "edgeShare": 0.0721
+        },
+        "pass": false,
+        "at": "2026-12-17T01:27:07.455Z"
+      },
+      {
+        "key": "magenta",
+        "detected": "magenta",
+        "n": 2,
+        "file": "fq_357c8dccd265aa0e.png",
+        "original": "357c8dccd265aa0e.jpg",
+        "runId": "01MA0SRDDAASEZRF0HXMZN2B95",
+        "costUsd": 0.0035,
+        "prompt": "Bram, anime style, black spiky hair, charcoal grey coat, light grey scarf, nervous eyes darting toward the depths, no green, teal, sage, pink or purple anywhere on the character, anime cel-shaded bust portrait, same art style as reference, on a flat solid pure magenta (#FF00FF) background, no shadows, no gradient, no magenta or pink on the character, no props, no text",
+        "subjectReference": "75b0a9175c601fe7",
+        "matte": {
+          "torso": 0.997,
+          "halo": -114.6,
+          "edgeLum": 17.4,
+          "innerLum": 132,
+          "spill": 3.3,
+          "holes": 0.0003,
+          "translucent": 0.3977,
+          "edgePx": 29383,
+          "edgeShare": 0.17
+        },
+        "pass": false,
+        "at": "2026-12-17T01:27:33.399Z"
+      }
+    ],
+    "fill": null,
+    "aliasOf": "portrait|Bram|a young man with a frost-bitten scarf, dark hair, nervous eyes",
+    "decision": "cut-out and navy bust failed: passing portrait of the same character from another scene"
   },
   "background||a dark, frozen lake under a pale moon with jagged ice floes grinding against the hull": {
     "kind": "background",
@@ -344,13 +597,13 @@
     "kind": "portrait",
     "character": "Bram",
     "prompt": "a young man with dark hair, wide nervous eyes, and a frost-bitten scarf pulled tight",
-    "file": "fq_ac6c119e43dee146_bust.png",
+    "file": "fq_f508109ab9e84d4a.png",
     "tool": "minimax /v1/image_generation",
     "model": "image-01",
     "subjectReference": "75b0a9175c601fe7",
     "runId": "01MA05JX6WSH48B2VWZ8YF8N13",
     "costUsd": 0.0035,
-    "mask": "framed",
+    "mask": "chroma",
     "chroma": "green",
     "keyedRatio": 0.323,
     "matte": {
@@ -369,25 +622,79 @@
       "mask": "key",
       "runId": "01MA02WZGBJQ9SFP94N6Z8WXE5"
     },
-    "chromaAttempt": {
-      "file": "fq_02ce9087b2cedde4.png",
-      "original": "02ce9087b2cedde4.jpg",
-      "runId": "01MA05JX6WSH48B2VWZ8YF8N13",
-      "costUsd": 0.0035,
-      "matte": {
-        "halo": 14.1,
-        "edgeLum": 90,
-        "innerLum": 75.9,
-        "spill": 13.3,
-        "holes": 0.0031,
-        "translucent": 0.2819,
-        "edgePx": 34255,
-        "edgeShare": 0.1982
+    "framedFile": null,
+    "attempts": [
+      {
+        "key": "green",
+        "n": 1,
+        "file": "fq_02ce9087b2cedde4.png",
+        "original": "02ce9087b2cedde4.jpg",
+        "runId": "01MA05JX6WSH48B2VWZ8YF8N13",
+        "costUsd": 0.0035,
+        "matte": {
+          "halo": 14.1,
+          "edgeLum": 90,
+          "innerLum": 75.9,
+          "spill": 13.3,
+          "holes": 0.0031,
+          "translucent": 0.2819,
+          "edgePx": 34255,
+          "edgeShare": 0.1982
+        },
+        "pass": false
       },
-      "pass": false
-    },
-    "framedFile": "fq_ac6c119e43dee146_bust_framed.png",
-    "bustSource": "ac6c119e43dee146.jpg"
+      {
+        "key": "magenta",
+        "detected": "magenta",
+        "n": 1,
+        "file": "fq_04bc1cf83c483c49.png",
+        "original": "04bc1cf83c483c49.jpg",
+        "runId": "01MA0SS6NP26EVQGZW4QB9GWH7",
+        "costUsd": 0.0035,
+        "prompt": "Bram, anime style, black spiky hair, charcoal grey coat, light grey scarf, wide nervous eyes, no green, teal, sage, pink or purple anywhere on the character, anime cel-shaded bust portrait, same art style as reference, on a flat solid pure magenta (#FF00FF) background, no shadows, no gradient, no magenta or pink on the character, no props, no text",
+        "subjectReference": "75b0a9175c601fe7",
+        "matte": {
+          "torso": 1,
+          "halo": -46.9,
+          "edgeLum": 29,
+          "innerLum": 75.8,
+          "spill": 2,
+          "holes": 0.0005,
+          "translucent": 0.061,
+          "edgePx": 7448,
+          "edgeShare": 0.0431
+        },
+        "pass": false,
+        "at": "2026-12-17T01:27:56.048Z"
+      },
+      {
+        "key": "magenta",
+        "detected": "magenta",
+        "n": 2,
+        "file": "fq_a161d2ffd6349a46.png",
+        "original": "a161d2ffd6349a46.jpg",
+        "runId": "01MA0SSWS7DV5D513SQDFBG443",
+        "costUsd": 0.0035,
+        "prompt": "Bram, anime style, black spiky hair, charcoal grey coat, light grey scarf, wide nervous eyes, no green, teal, sage, pink or purple anywhere on the character, anime cel-shaded bust portrait, same art style as reference, on a flat solid pure magenta (#FF00FF) background, no shadows, no gradient, no magenta or pink on the character, no props, no text",
+        "subjectReference": "75b0a9175c601fe7",
+        "matte": {
+          "torso": 0.958,
+          "halo": -85.6,
+          "edgeLum": 19.8,
+          "innerLum": 105.3,
+          "spill": 2.2,
+          "holes": 0.0145,
+          "translucent": 0.0798,
+          "edgePx": 18273,
+          "edgeShare": 0.1057
+        },
+        "pass": false,
+        "at": "2026-12-17T01:28:17.906Z"
+      }
+    ],
+    "fill": null,
+    "aliasOf": "portrait|Bram|a young man with a frost-bitten scarf, dark hair, nervous eyes",
+    "decision": "cut-out and navy bust failed: passing portrait of the same character from another scene"
   },
   "background||the ferry deck, ice shards glowing under the lanterns, dark freezing water swirling beneath the hull": {
     "kind": "background",
