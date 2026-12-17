@@ -1,0 +1,63 @@
+<!doctype html>
+<!-- Side panel of the demo video (579x980, right of the game). Filled by the capture scripts through
+     window.panel.*; static panels are screenshots, the Monid panel is screencast while the request runs. -->
+<html><head><meta charset="utf-8"><style>
+  html, body { margin: 0; width: 579px; height: 980px; overflow: hidden; background: #0f1522; color: #dfe6f3; font: 19px/1.4 'Noto Sans', 'DejaVu Sans', sans-serif; }
+  .wrap { box-sizing: border-box; height: 980px; padding: 26px 26px 22px; display: flex; flex-direction: column; gap: 14px; border: 1px solid #263149; }
+  .tag { font: 600 15px 'Noto Sans', sans-serif; letter-spacing: .12em; text-transform: uppercase; color: #8fa3c7; }
+  h1 { margin: 0; font: 700 30px/1.2 'Noto Sans', sans-serif; color: #fff; }
+  h1 .acc { color: #ffcf5a; }
+  h2 { margin: 4px 0 0; font: 600 18px 'Noto Sans', sans-serif; color: #9fd0ff; }
+  ul { margin: 0; padding-left: 22px; } li { margin: 6px 0; } li b { color: #fff; }
+  li.on { color: #fff; } li.on::marker { color: #8cff9e; }
+  code, pre { font: 14.5px/1.42 'JetBrains Mono', 'DejaVu Sans Mono', monospace; }
+  pre { margin: 0; padding: 12px 14px; background: #0a0f19; border: 1px solid #222c42; border-radius: 8px; white-space: pre-wrap; word-break: break-word; color: #c8d3e8; }
+  .k { color: #9fd0ff; } .s { color: #b8e986; } .n { color: #ffcf5a; } .c { color: #7d8aa5; }
+  .row { display: flex; gap: 14px; align-items: center; }
+  .thumb { width: 74px; height: 98px; object-fit: cover; border-radius: 6px; border: 1px solid #33405e; }
+  .big { font: 700 44px 'Noto Sans', sans-serif; color: #fff; font-variant-numeric: tabular-nums; }
+  .ok { color: #8cff9e; } .dim { color: #8391ad; font-size: 15.5px; }
+  .imgs { display: flex; gap: 12px; } .imgs figure { margin: 0; flex: 1; text-align: center; font-size: 14px; color: #8391ad; }
+  .imgs img { width: 100%; height: 250px; object-fit: contain; border-radius: 8px; border: 1px solid #33405e; }
+  .checker { background: repeating-conic-gradient(#2a3247 0 25%, #1b2233 0 50%) 0 0 / 22px 22px; }
+  .foot { margin-top: auto; font-size: 15px; color: #7d8aa5; }
+  .hide { display: none !important; }
+</style></head><body><div class="wrap" id="wrap"></div>
+<script>
+  const $ = (h) => { document.getElementById('wrap').innerHTML = h; };
+  const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+  // tiny JSON highlighter
+  const hl = (obj) => esc(JSON.stringify(obj, null, 2)).replace(/"([^"]+)":/g, '<span class="k">"$1"</span>:').replace(/: "([^"]*)"/g, ': <span class="s">"$1"</span>').replace(/: (\d[\d.]*)/g, ': <span class="n">$1</span>');
+  let timer = null;
+  window.panel = {
+    // generic caption panel: { tag, title, items: [html], on: index, foot }
+    caption(p) {
+      $(`<div class="tag">${p.tag}</div><h1>${p.title}</h1>${p.sub ? `<div class="dim">${p.sub}</div>` : ''}
+        <ul>${p.items.map((x, i) => `<li class="${i === p.on ? 'on' : ''}">${x}</li>`).join('')}</ul>
+        ${p.code ? `<pre>${p.code}</pre>` : ''}<div class="foot">${p.foot || ''}</div>`);
+    },
+    // Monid: the request as the local server sends it (data URL replaced by the picture it holds)
+    monid(p) {
+      $(`<div class="tag">Best Use of Monid · local server :4317</div>
+        <h1>New portrait of <span class="acc">${esc(p.character)}</span></h1>
+        <div id="gb"><h2>game → POST /api/asset</h2><pre>${hl(p.gameBody)}</pre></div>
+        <h2>server → Monid run · ${esc(p.tool)}</h2>
+        <pre id="req">${hl(p.input)}</pre>
+        <div class="row"><img class="thumb" src="${p.refSrc}"><div class="dim">subject_reference: ${esc(p.character)}'s first portrait (sent as a data URL) keeps the same face</div></div>
+        <div class="row" id="run"><div class="big" id="clock">0.0 s</div><div class="dim" id="runlabel">waiting for Monid…</div></div>
+        <div id="res" class="hide"></div>
+        <div class="foot">Step cap: $${p.capStep.toFixed(2)} (server MONID_CAP_USD = ledger + cap)</div>`);
+    },
+    start() { const t0 = performance.now(); timer = setInterval(() => { document.getElementById('clock').textContent = ((performance.now() - t0) / 1000).toFixed(1) + ' s'; }, 50); },
+    result(r) {
+      clearInterval(timer);
+      document.getElementById('clock').textContent = (r.ms / 1000).toFixed(1) + ' s';
+      document.getElementById('runlabel').innerHTML = `<span class="ok">done</span> · HTTP ${r.http} · latency measured in the game`;
+      document.getElementById('req').classList.add('hide');
+      document.getElementById('gb').classList.add('hide');
+      const el = document.getElementById('res'); el.classList.remove('hide');
+      el.innerHTML = `<pre><span class="c">// cache/monid-ledger.json, last run</span>\n${hl(r.ledger)}</pre>
+        <div class="imgs"><figure><img src="${r.originalSrc}">Monid output (magenta key)</figure><figure><img class="checker" src="${r.cutSrc}">cut-out (matte ${r.pass ? 'passed' : 'failed'})</figure></div>`;
+    },
+  };
+</script></body></html>

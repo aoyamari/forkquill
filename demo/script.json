@@ -1,0 +1,17 @@
+[
+ {"id": "a1", "seg": "a", "at": 0.7, "say": "Fork. Quill.", "sub": "Forkquill."},
+ {"id": "a2", "seg": "a", "at": 2.1, "say": "OpenUI Lang streams straight into native RPG Maker windows.", "sub": "OpenUI Lang streams straight into native RPG Maker windows."},
+ {"id": "b2", "seg": "b", "at": 8.3, "say": "While the model writes, a writing window waits, and the choice list opens early, dimmed.", "sub": "While the model writes, a writing window waits, and the choice list opens early, dimmed."},
+ {"id": "b3", "seg": "b", "at": null, "say": "Each speaker gets a name tab, and the portrait slides in.", "sub": "Each speaker gets a name tab, and the portrait slides in."},
+ {"id": "b1", "seg": "b", "at": null, "say": "On the live site, the recorded demo replays a real model stream, with its original timing.", "sub": "On the live site, the recorded demo replays a real model stream, with its original timing."},
+ {"id": "b4", "seg": "b", "at": 25.4, "say": "Pick a recorded choice, and the next scene streams in.", "sub": "Pick a recorded choice, and the next scene streams in."},
+ {"id": "c1", "seg": "c", "at": 30.4, "say": "This choice was never recorded. It's locked, and the help line offers to generate it live.", "sub": "This choice was never recorded. It's locked, and the help line offers to generate it live."},
+ {"id": "c2", "seg": "c", "at": null, "say": "Click Try LIVE. No reload, and the status bar now counts the live scenes left today.", "sub": "Click ▶ Try LIVE. No reload, and the status bar now counts the live scenes left today."},
+ {"id": "c3", "seg": "c", "at": 41.6, "say": "Press OK on the locked choice, and a brand-new scene streams from a free model, live.", "sub": "Press OK on the locked choice, and a brand-new scene streams from a free model, live."},
+ {"id": "d1", "seg": "d", "at": 50.1, "say": "Best use of Monid: the game asks its local server for a new portrait of Isolde.", "sub": "Best use of Monid: the game asks its local server for a new portrait of Isolde."},
+ {"id": "d2", "seg": "d", "at": 55.2, "say": "One minimax run through Monid, with her first portrait as subject reference.", "sub": "One minimax image_generation run through Monid, with her first portrait as subject_reference."},
+ {"id": "d3", "seg": "d", "at": 59.85, "say": "Twenty-six seconds, zero point three five cents in the ledger, and the cut-out slides in.", "sub": "26.1 s, $0.0035 in the ledger, and the cut-out slides in.", "speed": 1.12},
+ {"id": "e1", "seg": "e", "at": 65.4, "say": "The same story exports as plain RPG Maker MV events: show text, show choices, pictures.", "sub": "The same story exports as plain RPG Maker MV events: Show Text, Show Choices, pictures."},
+ {"id": "e2", "seg": "e", "at": null, "say": "Here it plays in vanilla MV, with only the layout plugin.", "sub": "Here it plays in vanilla MV, with only the layout plugin."},
+ {"id": "f1", "seg": "f", "at": 78.25, "say": "Fork. Quill.", "sub": "Forkquill."}
+]

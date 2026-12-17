@@ -20,3 +20,11 @@ exports/
 
 # Netlify CLI state (site link) stays local
 .netlify/
+
+# Demo video pipeline: models, venvs, captures and the rendered video stay local
+demo/models/
+demo/.venv/
+demo/.asr-venv/
+demo/work/
+demo/*.mp4
+demo/*.wav

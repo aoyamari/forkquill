@@ -1,0 +1,59 @@
+1
+00:00:00,700 --> 00:00:02,050
+Forkquill.
+
+2
+00:00:02,100 --> 00:00:06,674
+OpenUI Lang streams straight into native RPG Maker windows.
+
+3
+00:00:08,300 --> 00:00:13,371
+While the model writes, a writing window waits, and the choice list opens early, dimmed.
+
+4
+00:00:13,421 --> 00:00:17,020
+Each speaker gets a name tab, and the portrait slides in.
+
+5
+00:00:17,070 --> 00:00:23,031
+On the live site, the recorded demo replays a real model stream, with its original timing.
+
+6
+00:00:25,400 --> 00:00:28,609
+Pick a recorded choice, and the next scene streams in.
+
+7
+00:00:30,400 --> 00:00:35,962
+This choice was never recorded. It's locked, and the help line offers to generate it live.
+
+8
+00:00:36,012 --> 00:00:41,550
+Click ▶ Try LIVE. No reload, and the status bar now counts the live scenes left today.
+
+9
+00:00:41,600 --> 00:00:47,070
+Press OK on the locked choice, and a brand-new scene streams from a free model, live.
+
+10
+00:00:50,100 --> 00:00:55,150
+Best use of Monid: the game asks its local server for a new portrait of Isolde.
+
+11
+00:00:55,200 --> 00:00:59,800
+One minimax image_generation run through Monid, with her first portrait as subject_reference.
+
+12
+00:00:59,850 --> 00:01:05,299
+26.1 s, $0.0035 in the ledger, and the cut-out slides in.
+
+13
+00:01:05,400 --> 00:01:12,413
+The same story exports as plain RPG Maker MV events: Show Text, Show Choices, pictures.
+
+14
+00:01:12,463 --> 00:01:16,376
+Here it plays in vanilla MV, with only the layout plugin.
+
+15
+00:01:18,250 --> 00:01:19,603
+Forkquill.

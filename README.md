@@ -217,6 +217,14 @@ node tests/e2e.mjs recorded      # replay with original timing
 node tests/live-site.mjs https://forkquill.netlify.app   # deployed site: recorded play, locked help, ONE live scene, key-pattern scan (KEY_ENV_FILE)
 ```
 
+## Demo video
+
+`demo/` builds the ~80 s demo video on a headless machine, with no screen recording and no human voice:
+`capture-site.mjs` (the real site, with MV's `?canvas` renderer so headless Chromium renders 60 fps),
+`capture-monid.mjs` (one Monid portrait run on the local server), `capture-export.mjs` (the MV export in
+vanilla MV), `tts.py` (local Kokoro voice), `build.mjs` (cuts, layout, subtitles; skipped time is
+labelled on screen). The video itself and the captures are not in git; `demo/subtitles.srt` is.
+
 ## Generated art and licensing
 
 - Monid Terms (https://monid.ai/legal/terms, last updated November 23, 2026). §3.1 lets the
