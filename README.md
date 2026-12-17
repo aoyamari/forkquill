@@ -5,7 +5,7 @@ OpenUI Lang. The scene streams straight into native RPG Maker MV windows: messag
 window, pictures. Monid generates the backgrounds and character portraits. A story you play can
 be exported as ordinary RPG Maker MV events.
 
-**Play it:** https://forkquill.netlify.app (recorded demo; click **▶ Try LIVE** in the status bar or press L for live mode)
+**Play it:** https://forkquill.netlify.app (recorded demo; click **▶ Try LIVE** in the status bar or press L for live mode; **⛶ Fullscreen** or F for full screen)
 
 Live mode: up to 200 AI scenes/day, then falls back to the recorded demo.
 
@@ -47,6 +47,15 @@ Layout (816x624, `game/js/plugins/ForkquillLayout.js`, also shipped with the MV 
 With the demo's choices on screen, windows cover 27-29 % of the screen, down from 60-63 % with the
 earlier separate prompt window and 4-line message window. The e2e test checks every window against the
 portrait's face and checks these sizes.
+
+Any screen (`game/js/plugins/ForkquillScreen.js`, web game only): the 816x624 game is scaled to the
+largest size that fits the window, aspect ratio kept, centred, on every device (MV only stretches on
+mobile). It stays sharp: the renderer draws at scale x devicePixelRatio, so the canvas backing store
+matches the device pixels it covers, and window contents (text, the status bar buttons, the name tab,
+the choice list) are drawn at 2-3x density with an MV-compatible transform. **⛶ Fullscreen** in the
+status bar (or F) uses the Fullscreen API with the webkit prefix; the button is hidden where the API is
+missing (iPhone Safari). `?sharp=0` keeps the stretch without the density (A/B). Measured by
+`tests/screen-fit.mjs` (1920x1080: canvas 1411x1079, edge contrast 112 vs 88.7 with plain stretch).
 
 ## Streaming proof (real measurements)
 
@@ -215,6 +224,7 @@ node tests/e2e.mjs fixture       # renderer e2e (needs npm run serve; FORKQUILL_
 node tests/e2e.mjs live          # same with a real model
 node tests/e2e.mjs recorded      # replay with original timing
 node tests/live-site.mjs https://forkquill.netlify.app   # deployed site: recorded play, locked help, ONE live scene, key-pattern scan (KEY_ENV_FILE)
+node tests/screen-fit.mjs [url]  # scale to fit at 1920x1080, 1280x800, 800x1280, 390x844: canvas size, fill %, sharpness, fullscreen
 ```
 
 ## Demo video

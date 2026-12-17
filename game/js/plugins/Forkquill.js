@@ -709,11 +709,14 @@
     return 0;
   }
 
-  // Load generated pictures with their real extension (.png with alpha, .jpg backgrounds).
+  // Load generated pictures with their real extension (.png with alpha, .jpg backgrounds), smoothed like
+  // MV's own pictures (they are always drawn scaled).
   var _loadPicture = ImageManager.loadPicture;
   ImageManager.loadPicture = function (filename, hue) {
-    if (/\.(png|jpg)$/.test(filename)) return this.loadNormalBitmap('img/pictures/' + encodeURIComponent(filename), hue || 0);
-    return _loadPicture.call(this, filename, hue);
+    if (!/\.(png|jpg)$/.test(filename)) return _loadPicture.call(this, filename, hue);
+    var bmp = this.loadNormalBitmap('img/pictures/' + encodeURIComponent(filename), hue || 0);
+    bmp.smooth = true;
+    return bmp;
   };
 
   // ---------------------------------------------------------------------------
@@ -938,16 +941,25 @@
     return [[label, credit], [l1, credit], [l1, c1], [l2, c1], [l2, c2], [l3, c2], [l4, c2]].map(function (p) { return [t(p[0]) + counts, p[1]]; })
       .concat([[t(l4), c2], [t(l4), 'Art: Monid']]);
   };
-  // Mode button at the right end: "▶ Try LIVE" in the recorded demo, "◀ Recorded demo" in live mode
-  // (only where a live endpoint exists). Click it or press L; the switch needs no page reload.
-  var BTN_PAD = 7, BTN_ARROW = 7, BTN_GAP = 5;
+  // Buttons at the right end: "⛶ Fullscreen" (only where the Fullscreen API exists: not on iPhone Safari),
+  // then the mode button: "▶ Try LIVE" in the recorded demo, "◀ Recorded demo" in live mode (only where a
+  // live endpoint exists). Click/tap them, or press F / L; nothing reloads the page.
+  var BTN_PAD = 7, BTN_ICON = 7, BTN_GAP = 5, FS_ICON = 10, BTN_SPACE = 8;
+  var FS = function () { return window.ForkquillScreen && window.ForkquillScreen.fullscreen; };
   Window_FQStatus.prototype.buttonText = function (d) {
     if (!d.canGoLive || !d.canGoLive()) return '';
     if (d.switching) return 'Checking live...';
     return d.mode === 'live' ? 'Recorded demo' : 'Try LIVE';
   };
-  Window_FQStatus.prototype.drawButton = function (label, x, w, toLive) {
-    var h = this.lineHeight(), ctx = this.contents.context, color = this.textColor(toLive ? 3 : 14);
+  Window_FQStatus.prototype.fullscreenText = function () {
+    var fs = FS();
+    if (!fs || !fs.available()) return '';
+    return fs.active() ? 'Exit fullscreen' : 'Fullscreen';
+  };
+  Window_FQStatus.prototype.buttonWidth = function (label, icon) { return label ? Math.ceil(this.textWidth(label)) + BTN_PAD * 2 + icon + BTN_GAP : 0; };
+  // a rounded pill with an icon drawn on the canvas (no icon sheet or glyph font needed); returns its screen rect
+  Window_FQStatus.prototype.drawPill = function (label, x, w, color, icon, iconW) {
+    var h = this.lineHeight(), ctx = this.contents.context;
     ctx.save();
     ctx.fillStyle = 'rgba(0, 0, 0, 0.55)'; ctx.strokeStyle = color; ctx.lineWidth = 1.5;
     var r = 6, x0 = x + 0.75, y0 = 0.75, x1 = x + w - 0.75, y1 = h - 0.75;
@@ -955,39 +967,59 @@
     ctx.moveTo(x0 + r, y0); ctx.lineTo(x1 - r, y0); ctx.arcTo(x1, y0, x1, y0 + r, r); ctx.lineTo(x1, y1 - r); ctx.arcTo(x1, y1, x1 - r, y1, r);
     ctx.lineTo(x0 + r, y1); ctx.arcTo(x0, y1, x0, y1 - r, r); ctx.lineTo(x0, y0 + r); ctx.arcTo(x0, y0, x0 + r, y0, r); ctx.closePath();
     ctx.fill(); ctx.stroke();
-    var ax = x + BTN_PAD, cy = h / 2;
-    ctx.fillStyle = color; ctx.beginPath();
-    if (toLive) { ctx.moveTo(ax, cy - 5); ctx.lineTo(ax + BTN_ARROW, cy); ctx.lineTo(ax, cy + 5); }
-    else { ctx.moveTo(ax + BTN_ARROW, cy - 5); ctx.lineTo(ax, cy); ctx.lineTo(ax + BTN_ARROW, cy + 5); }
-    ctx.closePath(); ctx.fill();
+    ctx.fillStyle = ctx.strokeStyle = color;
+    icon(ctx, x + BTN_PAD, h / 2);
     ctx.restore();
     this.contents._setDirty();
     this.changeTextColor(color);
-    this.drawText(label, ax + BTN_ARROW + BTN_GAP, 0, w - BTN_PAD - BTN_ARROW - BTN_GAP, 'left');
-    this._btnRect = { x: this.x + this.padding + x, y: this.y, w: w, h: this.height };
+    var tx = x + BTN_PAD + iconW + BTN_GAP;
+    this.drawText(label, tx, 0, w - (tx - x), 'left');
+    return { x: this.x + this.padding + x, y: this.y, w: w, h: this.height };
   };
-  Window_FQStatus.prototype.hitButton = function (x, y) {
-    var r = this._btnRect;
-    return !!(r && this._button && x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h);
-  };
+  function arrowIcon(toLive) {
+    return function (ctx, ax, cy) {
+      ctx.beginPath();
+      if (toLive) { ctx.moveTo(ax, cy - 5); ctx.lineTo(ax + BTN_ICON, cy); ctx.lineTo(ax, cy + 5); }
+      else { ctx.moveTo(ax + BTN_ICON, cy - 5); ctx.lineTo(ax, cy); ctx.lineTo(ax + BTN_ICON, cy + 5); }
+      ctx.closePath(); ctx.fill();
+    };
+  }
+  // ⛶: four corner brackets
+  function fullscreenIcon(ctx, x, cy) {
+    var s = FS_ICON, y = cy - s / 2, k = 3.5;
+    ctx.lineWidth = 1.6; ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(x, y + k); ctx.lineTo(x, y); ctx.lineTo(x + k, y);
+    ctx.moveTo(x + s - k, y); ctx.lineTo(x + s, y); ctx.lineTo(x + s, y + k);
+    ctx.moveTo(x, y + s - k); ctx.lineTo(x, y + s); ctx.lineTo(x + k, y + s);
+    ctx.moveTo(x + s - k, y + s); ctx.lineTo(x + s, y + s); ctx.lineTo(x + s, y + s - k);
+    ctx.stroke();
+  }
+  var inRect = function (r, x, y) { return !!(r && x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h); };
+  Window_FQStatus.prototype.hitButton = function (x, y) { return !!this._button && inRect(this._btnRect, x, y); };
+  Window_FQStatus.prototype.hitFullscreen = function (x, y) { return !!this._fsButton && inRect(this._fsRect, x, y); };
   Window_FQStatus.prototype.update = function () {
     Window_Base.prototype.update.call(this);
     var d = window.$fq;
     if (!d) return;
     if (TouchInput.isTriggered() && this.hitButton(TouchInput.x, TouchInput.y)) { d.mark('live-button', { mode: d.mode }); d.toggleLive(); }
-    var btn = this.buttonText(d), toLive = d.mode !== 'live';
-    var t = this.texts(d), key = t[0][0] + t[0][1] + '|' + btn;
+    var btn = this.buttonText(d), toLive = d.mode !== 'live', fs = this.fullscreenText();
+    var t = this.texts(d), key = t[0][0] + t[0][1] + '|' + btn + '|' + fs;
     if (key === this._text) return;
     this._text = key;
     this.contents.clear();
     this.resetFontSettings();
-    var gap = 16, bw = btn ? Math.ceil(this.textWidth(btn)) + BTN_PAD * 2 + BTN_ARROW + BTN_GAP : 0;
-    var W = this.contentsWidth() - (bw ? bw + 10 : 0), pick = t[t.length - 1];
+    var gap = 16, bw = this.buttonWidth(btn, BTN_ICON), fw = this.buttonWidth(fs, FS_ICON);
+    var bx = this.contentsWidth() - bw, fx = bx - (bw ? BTN_SPACE : 0) - fw;
+    var W = fx - (bw || fw ? 10 : 0), pick = t[t.length - 1];
     for (var i = 0; i < t.length; i++) if (this.textWidth(t[i][0]) + gap + this.textWidth(t[i][1]) <= W) { pick = t[i]; break; }
     var left = pick[0], credit = pick[1];
     this._button = btn ? (toLive ? '▶ ' : '◀ ') + btn : '';
-    this._shown = left + '  ||  ' + credit + (btn ? '  ||  ' + this._button : ''); // what is on screen (tests read it)
-    if (btn) this.drawButton(btn, W + 10, bw, toLive); else this._btnRect = null;
+    this._fsButton = fs ? '⛶ ' + fs : '';
+    // what is on screen (tests read it)
+    this._shown = left + '  ||  ' + credit + (fs ? '  ||  ' + this._fsButton : '') + (btn ? '  ||  ' + this._button : '');
+    this._fsRect = fs ? this.drawPill(fs, fx, fw, this.textColor(0), fullscreenIcon, FS_ICON) : null;
+    this._btnRect = btn ? this.drawPill(btn, bx, bw, this.textColor(toLive ? 3 : 14), arrowIcon(toLive), BTN_ICON) : null;
     this.resetFontSettings();
     var cw = Math.min(this.textWidth(credit), W / 2);
     var badge = /^LIVE/.test(left) ? 3 : /^RECORDED/.test(left) ? 14 : 2;
@@ -996,6 +1028,32 @@
     this.changeTextColor(this.textColor(d.credit.indexOf('Monid') >= 0 ? 24 : 8));
     this.drawText(credit, W - cw, 0, cw, 'right');
   };
+
+  // Fullscreen needs a user gesture, so it is toggled inside the DOM event (click, touchend, F keydown),
+  // not in the game loop. A tap on the status bar never advances the message window (barTouch below).
+  var fsLast = 0;
+  function fullscreenFrom(source) {
+    var fs = FS(), now = performance.now();
+    if (!fs || !fs.available() || now - fsLast < 400) return false;
+    fsLast = now;
+    if (window.$fq) window.$fq.mark('fullscreen-' + source, { active: fs.active() });
+    fs.toggle();
+    return true;
+  }
+  function fullscreenHit(pageX, pageY) {
+    var b = fqWindows().status;
+    return !!(b && Graphics._canvas && b.hitFullscreen(Graphics.pageToCanvasX(pageX), Graphics.pageToCanvasY(pageY)));
+  }
+  document.addEventListener('click', function (e) { if (fullscreenHit(e.pageX, e.pageY)) fullscreenFrom('button'); });
+  document.addEventListener('touchend', function (e) {
+    var t = e.changedTouches && e.changedTouches[0];
+    if (t && fullscreenHit(t.pageX, t.pageY)) fullscreenFrom('button');
+  });
+  var typing = function () { return /^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement && document.activeElement.tagName) || ''); };
+  document.addEventListener('keydown', function (e) {
+    if (e.keyCode !== 70 || e.ctrlKey || e.altKey || e.metaKey || e.repeat || typing()) return; // F
+    if (fullscreenFrom('key')) e.preventDefault();
+  });
 
   // Auto-advance narration while the model is still writing; the player can always press OK.
   var _WM_update = Window_Message.prototype.update;
@@ -1065,8 +1123,7 @@
   Input.keyMapper[76] = 'fqLive'; // L: recorded demo <-> live mode
   Scene_Map.prototype.update = function () {
     _Scene_Map_update.call(this);
-    var typing = /^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement && document.activeElement.tagName) || '');
-    if (window.$fq && !typing && Input.isTriggered('fqLive')) { window.$fq.mark('live-key', { mode: window.$fq.mode }); window.$fq.toggleLive(); }
+    if (window.$fq && !typing() && Input.isTriggered('fqLive')) { window.$fq.mark('live-key', { mode: window.$fq.mode }); window.$fq.toggleLive(); }
     if (window.$fq) window.$fq.update();
     Portrait.update();
   };

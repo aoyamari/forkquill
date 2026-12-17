@@ -19,7 +19,6 @@
     '#fq-writer .fq-row{display:flex;gap:4px;margin-bottom:4px}#fq-writer .fq-row input:first-child{width:34%}',
     '#fq-writer .fq-note{color:#9fa3c0;font-size:12px}#fq-writer .fq-credit{color:#f0c674;font-size:12px;margin-top:10px}',
     '#fq-writer ol{padding-left:18px;margin:4px 0}#fq-writer li{margin:2px 0;color:#cfd2e6}',
-    'body.fq-with-writer #GameCanvas,body.fq-with-writer #GameVideo,body.fq-with-writer #UpperCanvas,body.fq-with-writer #ErrorPrinter{left:300px!important}',
     '#fq-toggle{position:absolute;top:6px;right:2px;width:16px;padding:0!important;background:none!important;color:#9fa3c0!important}',
     '#fq-writer.fq-hidden #fq-toggle{top:84px;right:-20px;width:20px;height:40px;background:#12131a!important;border-radius:0 4px 4px 0!important;margin:0}',
   ].join('\n');
@@ -60,7 +59,7 @@
     ui.btnStart = el('button', { text: 'Start story', onclick: start });
     ui.btnExport = el('button', { text: 'Export to RPG Maker MV', onclick: exportMV });
     var panel = el('div', { id: 'fq-writer' }, [
-      el('button', { id: 'fq-toggle', text: '\u2194', title: 'Hide / show the writer panel', onclick: function () { panel.classList.toggle('fq-hidden'); document.body.classList.toggle('fq-with-writer'); } }),
+      el('button', { id: 'fq-toggle', text: '\u2194', title: 'Hide / show the writer panel', onclick: function () { panel.classList.toggle('fq-hidden'); document.body.classList.toggle('fq-with-writer'); relayout(); } }),
       el('h1', { text: 'Forkquill' }),
       el('div', { class: 'fq-note', text: 'OpenUI Lang scenes, streamed into native RPG Maker MV windows.' }),
       ui.mode,
@@ -75,7 +74,10 @@
     document.body.appendChild(panel);
     document.body.classList.add('fq-with-writer');
     if (window.innerWidth < 300 + 640) { panel.classList.add('fq-hidden'); document.body.classList.remove('fq-with-writer'); }
+    relayout();
   }
+  // the game canvas is laid out in the area right of the open panel (ForkquillScreen.js)
+  function relayout() { if (window.ForkquillScreen) window.ForkquillScreen.relayout(); }
 
   function fill(story) {
     ui.premise.value = story.premise || '';
