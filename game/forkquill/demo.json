@@ -3,7 +3,8 @@
   "cast": [
     {
       "name": "Isolde",
-      "look": "weathered ferrywoman in her fifties, grey braid, heavy wool coat, lantern in hand",
+      "look": "young ferrywoman, silver side braid, green eyes, brown leather coat, cream scarf",
+      "recordedLook": "weathered ferrywoman in her fifties, grey braid, heavy wool coat, lantern in hand",
       "costume": "anime style, silver hair in a side braid, dark brown leather coat, cream knit scarf"
     },
     {

@@ -77,10 +77,15 @@ export function applyDecisions(idx, used) {
 
 export function saveIndex(idx) { writeFileSync(join(CACHE, 'assets.json'), JSON.stringify(idx, null, 2)); }
 
-/** Copy locked costumes from the demo cast into cache/characters.json (used by the live server too). */
+/** Copy locked costumes (and the current look) from the demo cast into cache/characters.json (used by the live server too).
+ *  "prompt" stays as it is: it is the text the reference portrait was generated from. */
 export function syncCostumes() {
   const chars = readJson(join(CACHE, 'characters.json'));
-  for (const c of demoStory().cast) if (chars[c.name]) { chars[c.name].costume = c.costume || null; delete chars[c.name].framed; }
+  for (const c of demoStory().cast) if (chars[c.name]) {
+    chars[c.name].costume = c.costume || null;
+    if (c.look) chars[c.name].look = c.look;
+    delete chars[c.name].framed;
+  }
   writeFileSync(join(CACHE, 'characters.json'), JSON.stringify(chars, null, 2));
   return chars;
 }

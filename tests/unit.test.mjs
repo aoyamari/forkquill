@@ -161,6 +161,23 @@ t('matte check rejects a light halo on the silhouette (edge-luminance control)',
   assert.ok(s.halo > 20 && !mattePasses(s), JSON.stringify(s));
 });
 
+t('cast look fix: recordedLook keeps the demo story key, so all 6 recordings still match (and look alone would not)', () => {
+  const demo = JSON.parse(readFileSync(new URL('../game/forkquill/demo.json', import.meta.url), 'utf8'));
+  const isolde = demo.cast.find((c) => c.name === 'Isolde');
+  assert.match(isolde.look, /^young ferrywoman, silver side braid, green eyes, brown leather coat, cream scarf$/);
+  assert.ok(!/weathered|fifties|grey/i.test(isolde.look));
+  const manifest = readdirSync(new URL('../cache/stories/', import.meta.url)).map((f) => f.replace(/\.json$/, ''));
+  assert.deepEqual(manifest, [storyKey(demo)]);
+  for (const f of readdirSync(new URL('../cache/recordings/', import.meta.url))) {
+    const rec = JSON.parse(readFileSync(new URL('../cache/recordings/' + f, import.meta.url), 'utf8'));
+    assert.equal(branchKey({ ...demo, path: rec.path }), rec.branchKey, f);
+  }
+  const noRecorded = { ...demo, cast: demo.cast.map(({ recordedLook, ...c }) => c) };
+  assert.notEqual(storyKey(noRecorded), storyKey(demo)); // negative control: the new look alone is a new story
+  const chars = JSON.parse(readFileSync(new URL('../cache/characters.json', import.meta.url), 'utf8'));
+  assert.equal(chars.Isolde.look, isolde.look);
+});
+
 t('no box fallback exists: only cut-outs, a same-character alias, or no portrait', () => {
   assert.deepEqual([chooseFallback('sib').mode, chooseFallback('sib').of], ['alias', 'sib']);
   assert.equal(chooseFallback(null).mode, 'none');

@@ -15,7 +15,10 @@ function cyrb53(str, seed) {
 }
 export const hash16 = (s) => cyrb53(String(s), 0).slice(0, 8) + cyrb53(String(s), 1).slice(8);
 
-const castList = (cast) => (cast || []).filter((c) => c && c.name).map((c) => [String(c.name), String(c.look || '')]);
+// `recordedLook` (optional) is the look text a story was recorded with. It keeps the key, and so
+// the recordings, stable when the visible description is corrected later to match the art.
+const keyLook = (c) => String(c.recordedLook != null ? c.recordedLook : (c.look || ''));
+const castList = (cast) => (cast || []).filter((c) => c && c.name).map((c) => [String(c.name), keyLook(c)]);
 
 /** One story = premise + cast. */
 export const storyKey = (b) => hash16(JSON.stringify(['story', String(b.premise || ''), castList(b.cast)]));

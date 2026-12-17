@@ -31,7 +31,12 @@
     var name = el('input', { placeholder: 'Name', value: c.name || '' });
     var look = el('input', { placeholder: 'Look (portrait prompt)', value: c.look || '' });
     var row = el('div', { class: 'fq-row' }, [name, look, el('button', { text: 'x', title: 'Remove', onclick: function () { row.remove(); } })]);
-    row._get = function () { return { name: name.value.trim(), look: look.value.trim() }; };
+    row._get = function () {
+      var o = { name: name.value.trim(), look: look.value.trim() };
+      // Keep the recording key (recordedLook) only while name and look are the ones it was saved with.
+      if (c.recordedLook != null && o.name === (c.name || '') && o.look === (c.look || '')) o.recordedLook = c.recordedLook;
+      return o;
+    };
     return row;
   }
   function readStory() {
