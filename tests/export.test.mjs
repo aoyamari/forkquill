@@ -48,7 +48,21 @@ t('every Show Text page has at most 3 body lines (a speaker page adds a \\C[6]Na
   assert.ok(speakerPages >= 2, `speaker pages ${speakerPages}`);
 });
 const BOX = /_(bust|navy)|framed/i;
-t('portraits are cut-outs only: no framed/_bust/_navy picture, a speaker without one gets Erase Picture', () => {
+t('portrait motion: Show Picture 24 px right at opacity 0, then Move Picture (12 params) to its place at 255 over 15 frames, no wait', () => {
+  const shows = r.list.map((c, i) => [c, i]).filter(([c]) => c.code === 231 && [2, 3].includes(c.parameters[0]));
+  assert.ok(shows.length >= 2);
+  for (const [c, i] of shows) {
+    assert.equal(c.parameters[4], 418 + 24); assert.equal(c.parameters[8], 0);
+    const m = r.list[i + 1];
+    assert.equal(m.code, 232); assert.equal(m.parameters.length, 12);
+    assert.deepEqual([m.parameters[0], m.parameters[4], m.parameters[8], m.parameters[10], m.parameters[11]], [c.parameters[0], 418, 255, 15, false]);
+  }
+  // a speaker change fades the old portrait out on its own picture id while the new one comes in on the other
+  const fades = r.list.filter((c) => c.code === 232 && c.parameters[8] === 0);
+  assert.ok(fades.length >= 1 && fades.every((c) => c.parameters[10] === 10 && c.parameters[11] === false));
+  assert.ok(validateEventList([{ code: 232, indent: 0, parameters: [2, 0, 0, 0, 1, 1, 100, 100, 255, 0, 15] }, end]).length, 'validator rejects an 11-param 232');
+});
+t('portraits are cut-outs only: no framed/_bust/_navy picture, a speaker without one gets no picture', () => {
   assert.deepEqual(r.list.filter((c) => c.code === 231 && BOX.test(c.parameters[1])).length, 0);
   assert.deepEqual(readdirSync(join(out, 'img/pictures')).filter((f) => BOX.test(f)), []);
 });
@@ -99,7 +113,8 @@ for (let i = 0; i < 400; i++) {
     const n = await page.evaluate(() => {
       const mw = SceneManager._scene._messageWindow, nb = mw._fqNameBox;
       if (!nb || !nb.isShown() || !mw.isOpen() || !mw.pause) return null;
-      return { name: nb.name(), x: nb.x, y: nb.y, w: nb.width, h: nb.height, msgY: mw.y, rows: mw.numVisibleRows(), text: (mw._textState && mw._textState.text) || '' };
+      const pics = [2, 3].map((i) => $gameScreen.picture(i)).filter((p) => p && p.name() && p.opacity() > 0).map((p) => ({ name: p.name(), x: p.x(), opacity: p.opacity() }));
+      return { name: nb.name(), x: nb.x, y: nb.y, w: nb.width, h: nb.height, msgY: mw.y, rows: mw.numVisibleRows(), pics, text: (mw._textState && mw._textState.text) || '' };
     });
     if (n) { nameTab = n; await page.screenshot({ path: join(screens, 'export-lean-name.png') }); }
   }
@@ -148,6 +163,8 @@ t('name tab: a speaker page shows the name in a tab above the message window\'s 
   assert.equal(nameTab.x, 8); assert.equal(nameTab.y + nameTab.h, nameTab.msgY); assert.equal(nameTab.h, 38);
   assert.ok(nameTab.w <= Math.floor(816 * 0.45));
   assert.equal(nameTab.rows, 3);
+  // by the time the page waits for OK the portrait has finished moving in: at its place, fully opaque
+  assert.deepEqual(nameTab.pics.map((p) => [p.x, p.opacity]), [[418, 255]]);
 });
 t('every displayed line fits the message window', () => assert.deepEqual(tooWide, []));
 t('Show Text pages were displayed', () => assert.ok(result.log.filter((l) => l[0] === 'text').length >= 3));

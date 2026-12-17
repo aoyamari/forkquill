@@ -1,11 +1,17 @@
 // Export a played Forkquill story (recorded OpenUI Lang scenes) to an RPG Maker MV event list.
 // Commands used (MV data format): 101/401 Show Text, 102/402/404 Show Choices, 121 Control Switches,
-// 122 Control Variables, 231 Show Picture, 235 Erase Picture, 108/408 Comment, 0 end of block.
+// 122 Control Variables, 231 Show Picture, 232 Move Picture, 235 Erase Picture, 108/408 Comment, 0 end of block.
 import { branchKey, assetKey } from './keys.mjs';
 
 export const VAR_CHOICE = 1;
 export const VAR_DEPTH = 2;
-const PIC_BG = 1, PIC_PORTRAIT = 2;
+const PIC_BG = 1, PIC_PORTRAIT = 2, PIC_PORTRAIT_B = 3;
+// Portrait motion with stock commands: Show Picture 24 px right of its place at opacity 0, then Move Picture
+// to its place at opacity 255 over 15 frames (250 ms at 60 fps; MV moves linearly, no ease-out). On a
+// speaker change the old portrait fades out (Move Picture, opacity 0, 10 frames) while the new one comes in
+// on the other picture id (2 and 3 alternate), so nothing waits and the message window never closes.
+// Not exported: the idle breathing and the reduced-motion switch (both need the Forkquill runtime).
+export const MOTION = { slide: 24, enterFrames: 15, exitFrames: 10 };
 // Same lean VN layout as the live renderer (window sizes come from the ForkquillLayout plugin shipped with
 // the export): message window 3 lines at the bottom. A speaker page is a \C[6]Name\C[0] line + 3 lines:
 // ForkquillLayout.js shows that first line in a name tab above the message window (without the plugin,
@@ -90,12 +96,24 @@ export function buildEventList({ story, recordings, parse, evaluate, assets = {}
     const bg = scene.background && assets[assetKey('background', '', scene.background)];
     if (bg) { pictures.add(bg.name); list.push({ code: 231, indent, parameters: [PIC_BG, picName(bg.name), 0, 0, 0, 0, 100, 100, 255, 0] }); }
     list.push({ code: 235, indent, parameters: [PIC_PORTRAIT] });
+    list.push({ code: 235, indent, parameters: [PIC_PORTRAIT_B] });
+    let cur = null, lastId = PIC_PORTRAIT_B; // portrait on screen in this scene: { id, name }
+    const move = (id, opacity, frames) => list.push({ code: 232, indent, parameters: [id, 0, 0, 0, PORTRAIT.x, PORTRAIT.y, PORTRAIT.scale, PORTRAIT.scale, opacity, 0, frames, false] });
+    const fadeOut = () => { if (cur) move(cur.id, 0, MOTION.exitFrames); cur = null; };
     for (const b of scene.beats) {
       if (b.type === 'Narration') showText(list, indent, wrapText(b.props.text || ''));
       else if (b.type === 'Speaker') {
         const p = b.props.portrait && assets[assetKey('portrait', b.props.name, b.props.portrait)];
-        if (p && p.name) { pictures.add(p.name); list.push({ code: 231, indent, parameters: [PIC_PORTRAIT, picName(p.name), 0, 0, PORTRAIT.x, PORTRAIT.y, PORTRAIT.scale, PORTRAIT.scale, 255, 0] }); }
-        else list.push({ code: 235, indent, parameters: [PIC_PORTRAIT] }); // no cut-out: text only
+        if (p && p.name) {
+          pictures.add(p.name);
+          if (!cur || cur.name !== p.name) { // same portrait already on screen: no re-entry
+            fadeOut();
+            const id = lastId = lastId === PIC_PORTRAIT ? PIC_PORTRAIT_B : PIC_PORTRAIT;
+            list.push({ code: 231, indent, parameters: [id, picName(p.name), 0, 0, PORTRAIT.x + MOTION.slide, PORTRAIT.y, PORTRAIT.scale, PORTRAIT.scale, 0, 0] });
+            move(id, 255, MOTION.enterFrames);
+            cur = { id, name: p.name };
+          }
+        } else fadeOut(); // no cut-out: text only
         showText(list, indent, wrapText(b.props.line || ''), b.props.name || '???');
       } else if (b.type === 'ChoiceMenu') {
         const choices = (b.props.choices || []).filter(isEl);
@@ -134,7 +152,7 @@ export function toCommonEvents(list, name = 'Forkquill Story') {
  */
 export function validateEventList(list) {
   const errs = [];
-  const P = { 101: 4, 401: 1, 102: 5, 402: 2, 404: 0, 121: 3, 122: 5, 231: 10, 235: 1, 108: 1, 408: 1, 0: 0 };
+  const P = { 101: 4, 401: 1, 102: 5, 402: 2, 404: 0, 121: 3, 122: 5, 231: 10, 232: 12, 235: 1, 108: 1, 408: 1, 0: 0 };
   if (!Array.isArray(list) || !list.length) return ['list is empty'];
   list.forEach((c, i) => {
     if (typeof c.code !== 'number' || !(c.code in P)) errs.push(`#${i}: unknown code ${c.code}`);

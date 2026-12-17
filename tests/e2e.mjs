@@ -17,7 +17,7 @@ const LIMIT = mode === 'fixture' ? 40000 : 120000;
 mkdirSync(out, { recursive: true });
 
 const browser = await chromium.launch({ executablePath: CHROME, args: ['--no-sandbox'] });
-const page = await browser.newPage({ viewport: { width: Number(process.env.VW || 816), height: Number(process.env.VH || 624) }, deviceScaleFactor: 1, acceptDownloads: true });
+const page = await browser.newPage({ viewport: { width: Number(process.env.VW || 816), height: Number(process.env.VH || 624) }, deviceScaleFactor: 1, acceptDownloads: true, reducedMotion: process.env.REDUCED_MOTION || 'no-preference' });
 const errors = [];
 page.on('pageerror', (e) => errors.push(String(e)));
 page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
@@ -34,6 +34,8 @@ const state = () => page.evaluate(() => {
     switchNames: $dataSystem.switches.slice(1, 8), switches: [1, 2, 3, 4, 5, 6, 7].map((i) => $gameSwitches.value(i)),
     pictures: [1, 2].map((i) => $gameScreen.picture(i) && $gameScreen.picture(i).name()),
     msgOpen: !!(mw && mw.openness > 0), hold: !!(mw && mw._fqHold), layout: layoutCheck(), lean: leanCheck(), name: nameCheck(),
+    // idle breathing: picture scale / its resting scale (1.000-1.006; exactly 1 with reduced motion)
+    breath: (() => { const P = window.ForkquillMotion && ForkquillMotion.Portrait, pic = $gameScreen.picture(2); return P && P.phase === 'idle' && pic && P.base ? pic.scaleX() / P.base.s : null; })(),
     // a box portrait (grey/navy bust, framed picture) must never be on screen
     box: !!($gameScreen.picture(2) && /_(bust|navy)|framed/i.test($gameScreen.picture(2).name() || '')) || !!w.frame || !!w.prompt,
   };
@@ -95,6 +97,7 @@ function noteLayout(s, label) {
   if (s.box) layoutLog.boxSamples = (layoutLog.boxSamples || 0) + 1;
   for (const v of s.lean) { layoutLog.lean = layoutLog.lean || []; if (layoutLog.lean.length < 20) layoutLog.lean.push(`${label}: ${v}`); }
   if (s.layout.portrait) layoutLog.withPortrait++;
+  if (s.breath != null) { const b = layoutLog.breath = layoutLog.breath || [Infinity, -Infinity]; b[0] = Math.min(b[0], s.breath); b[1] = Math.max(b[1], s.breath); }
   if (s.name) {
     const n = layoutLog.nameTab = layoutLog.nameTab || { speakerPages: 0, narrationPages: 0, mismatches: [] };
     if (s.name.speaker) n.speakerPages++; else n.narrationPages++;
@@ -207,6 +210,17 @@ checks.lastPageHeldWithMenu = finals.length > 0 && finals.every((f) => f.menuAct
 checks.prompts = L.filter((e) => e.type === 'prompt').map((e) => (e.shown ? 'shown' : e.duplicate ? 'already in last line' : 'empty'));
 checks.finals = finals;
 checks.writerPanel = { shown: writerShown, expected: writerExpected };
+const motionCfg = await page.evaluate(() => window.ForkquillMotion && { reduced: ForkquillMotion.MOTION.reduced, slow: ForkquillMotion.MOTION.slow });
+const enters = L.filter((e) => e.type === 'portrait-enter'), entered = L.filter((e) => e.type === 'portrait-entered');
+checks.motion = {
+  ...motionCfg, enters: enters.length, entered: entered.length, exits: L.filter((e) => e.type === 'portrait-exited').length,
+  slides: [...new Set(enters.map((e) => e.slide))], enterMs: entered.map((e) => e.ms).slice(0, 6),
+  breath: layoutLog.breath ? layoutLog.breath.map((x) => Number(x.toFixed(4))) : null,
+};
+const m = checks.motion;
+// portraits enter with the slide (none with reduced motion); breathing stays within 1.000-1.006 (exactly 1 when reduced)
+checks.motionOk = !layoutLog.withPortrait || (m.entered > 0 && m.slides.every((x) => x === (m.reduced ? 0 : 24))
+  && (!m.breath || (m.reduced ? m.breath[0] === 1 && m.breath[1] === 1 : m.breath[0] >= 0.9999 && m.breath[1] <= 1.0061)));
 checks.nameTab = layoutLog.nameTab || { speakerPages: 0, narrationPages: 0, mismatches: [] };
 // a speaker page must have been seen with its tab (fixture and recorded scenes all have speakers)
 checks.nameTabOk = checks.nameTab.speakerPages > 0 && checks.nameTab.mismatches.length === 0;
@@ -214,6 +228,6 @@ report.checks = checks;
 writeFileSync(`${out}/${prefix}report.json`, JSON.stringify(report, null, 1));
 console.log(JSON.stringify(checks, null, 1));
 await browser.close();
-const pass = writerShown === writerExpected && checks.nameTabOk && checks.noBox && checks.leanLayout && checks.lastPageHeldWithMenu && layoutLog.violations.length === 0 && layoutCheckDetectsOverlap !== false && checks.writingIndicatorBeforeFirstChunk && checks.menuOpenedWhileStreaming && checks.pickRoundTrip && errors.length === 0;
+const pass = writerShown === writerExpected && checks.nameTabOk && checks.motionOk && checks.noBox && checks.leanLayout && checks.lastPageHeldWithMenu && layoutLog.violations.length === 0 && layoutCheckDetectsOverlap !== false && checks.writingIndicatorBeforeFirstChunk && checks.menuOpenedWhileStreaming && checks.pickRoundTrip && errors.length === 0;
 console.log(pass ? 'E2E PASS' : 'E2E FAIL');
 process.exit(pass ? 0 : 1);

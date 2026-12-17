@@ -405,7 +405,8 @@
     fqWindows().choices.closeMenu();
     var mw = SceneManager._scene._messageWindow;
     if (mw && mw._fqHold) { mw._fqHold = false; mw.terminateMessage(); }
-    $gameScreen.erasePicture(PIC_PORTRAIT);
+    this.portraitOwner = null;
+    Portrait.hide(); // fades out while the next scene is requested
     this.request(pick);
   };
 
@@ -452,26 +453,101 @@
   }
   function coverFit(w, h) { var s = Math.max(Graphics.width / w, Graphics.height / h); return { scale: s, x: (Graphics.width - w * s) / 2, y: (Graphics.height - h * s) / 2 }; }
 
+  // ---------------------------------------------------------------------------
+  // Portrait motion (time-based, so it runs the same at any frame rate). Enter: fade in + slide 24 px in
+  // from the right, 250 ms ease-out. Exit (speaker change, a speaker with no portrait, a pick): fade out,
+  // 160 ms, then the next portrait enters. Idle: very slight breathing, scale 1.000-1.006 over 4 s,
+  // anchored at the bottom centre. Reduced motion (?reducedMotion=1 or the OS setting): no slide, no
+  // breathing, opacity fades only. ?motionSlow=N stretches every duration N times (frame captures).
+  // ---------------------------------------------------------------------------
+  var MOTION = { enterMs: 250, exitMs: 160, slide: 24, breathAmp: 0.006, breathMs: 4000 };
+  MOTION.reduced = query.get('reducedMotion') === '1' || (query.get('reducedMotion') !== '0' && !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches));
+  MOTION.slow = Math.max(1, Number(query.get('motionSlow')) || 1);
+  function easeOutCubic(p) { return 1 - Math.pow(1 - p, 3); }
+  function easeInQuad(p) { return p * p; }
+  var Portrait = {
+    phase: 'none', name: null, base: null, t0: 0, from: 0, next: null, token: 0,
+    mark: function (type, data) { if (window.$fq) window.$fq.mark(type, data); },
+    // the picture that is (or will be) on screen once motion settles
+    target: function () { return this.phase === 'exit' ? (this.next || null) : this.name; },
+    show: function (name) {
+      if (this.target() === name) return false;
+      if (this.phase === 'none') this.enter(name);
+      else if (this.phase === 'exit') this.next = name;
+      else { this.next = name; this.exit(); }
+      return true;
+    },
+    hide: function () {
+      if (this.phase === 'exit') { this.next = null; return; }
+      if (this.phase !== 'none') { this.next = null; this.exit(); }
+    },
+    clear: function () { this.token++; this.phase = 'none'; this.name = null; this.next = null; $gameScreen.erasePicture(PIC_PORTRAIT); },
+    enter: function (name) {
+      var self = this, token = ++this.token;
+      this.phase = 'loading'; this.name = name; this.next = null;
+      var bmp = ImageManager.loadPicture(name);
+      bmp.addLoadListener(function () {
+        if (token !== self.token) return;
+        var f = portraitFit(bmp.width, bmp.height);
+        self.base = { x: f.x, y: f.y, s: f.scale * 100, w: bmp.width * f.scale, h: bmp.height * f.scale };
+        var dx = MOTION.reduced ? 0 : MOTION.slide;
+        $gameScreen.showPicture(PIC_PORTRAIT, name, 0, f.x + dx, f.y, self.base.s, self.base.s, 0, 0);
+        self.phase = 'enter'; self.t0 = performance.now();
+        self.mark('portrait-enter', { name: name, slide: dx, ms: MOTION.enterMs * MOTION.slow, reduced: MOTION.reduced });
+      });
+    },
+    exit: function () {
+      var pic = $gameScreen.picture(PIC_PORTRAIT);
+      this.token++;
+      if (!pic || !pic.name()) { this.phase = 'none'; this.name = null; if (this.next) this.enter(this.next); return; }
+      this.phase = 'exit'; this.t0 = performance.now(); this.from = pic.opacity();
+      this.mark('portrait-exit', { name: this.name });
+    },
+    update: function () {
+      var pic = $gameScreen.picture(PIC_PORTRAIT), now = performance.now(), b = this.base;
+      if (this.phase === 'enter' || this.phase === 'idle' || this.phase === 'exit') { if (!pic || pic.name() !== this.name) { this.phase = 'none'; return; } }
+      if (this.phase === 'enter') {
+        var p = Math.min(1, (now - this.t0) / (MOTION.enterMs * MOTION.slow)), e = easeOutCubic(p);
+        pic._opacity = 255 * e;
+        pic._x = b.x + (MOTION.reduced ? 0 : MOTION.slide * (1 - e));
+        if (p >= 1) { this.phase = 'idle'; this.mark('portrait-entered', { name: this.name, ms: Math.round(now - this.t0) }); this.t0 = now; }
+      } else if (this.phase === 'idle') {
+        if (MOTION.reduced) return;
+        var k = 1 + MOTION.breathAmp * (1 - Math.cos(2 * Math.PI * (now - this.t0) / MOTION.breathMs)) / 2;
+        pic._scaleX = pic._scaleY = b.s * k;
+        pic._x = b.x + b.w * (1 - k) / 2; // bottom centre stays put
+        pic._y = b.y + b.h * (1 - k);
+      } else if (this.phase === 'exit') {
+        var q = Math.min(1, (now - this.t0) / (MOTION.exitMs * MOTION.slow));
+        pic._opacity = this.from * (1 - easeInQuad(q));
+        if (q >= 1) {
+          $gameScreen.erasePicture(PIC_PORTRAIT);
+          this.phase = 'none'; this.name = null;
+          this.mark('portrait-exited', { ms: Math.round(now - this.t0) });
+          if (this.next) this.enter(this.next);
+        }
+      }
+    },
+  };
+  window.ForkquillMotion = { MOTION: MOTION, Portrait: Portrait };
+
   Director.prototype.showPlaceholderBackground = function () { fitPicture(PIC_BG, 'placeholder_bg', coverFit, 0); };
   Director.prototype.showBackground = function (holder) { fitPicture(PIC_BG, holder.data.name, coverFit, 40); this.mark('background-shown', { name: holder.data.name, source: holder.data.source }); };
   // Cut-out portraits only. No usable cut-out (no passing magenta key and no passing portrait of the same
   // character) means no portrait: the line is shown as text only, never in a box.
   Director.prototype.showPortrait = function (holder) {
     holder.wantShow = true;
-    var cur = $gameScreen.picture(PIC_PORTRAIT);
-    if (!holder.ready) { if (cur && cur.name() && this.portraitOwner !== holder) this.hidePortrait('art loading'); return; }
+    if (!holder.ready) { if (Portrait.target() && this.portraitOwner !== holder) this.hidePortrait('art loading'); return; }
     if (holder.depth !== this.depth) return;
     if (!holder.data.name) { this.hidePortrait(holder.data.reason || 'no portrait'); return; }
     this.portraitOwner = holder;
-    if (cur && cur.name() === holder.data.name) return; // same portrait already on screen: no re-fade
-    fitPicture(PIC_PORTRAIT, holder.data.name, portraitFit, 24);
-    this.mark('portrait-shown', { name: holder.data.name, source: holder.data.source });
+    // same portrait already on screen (or entering): no re-fade; else fade the old one out, slide this in
+    if (Portrait.show(holder.data.name)) this.mark('portrait-shown', { name: holder.data.name, source: holder.data.source });
   };
   Director.prototype.hidePortrait = function (reason) {
     this.portraitOwner = null;
-    var cur = $gameScreen.picture(PIC_PORTRAIT);
-    if (!cur || !cur.name()) return;
-    $gameScreen.erasePicture(PIC_PORTRAIT);
+    if (!Portrait.target()) return;
+    Portrait.hide();
     this.mark('portrait-hidden', { reason: reason });
   };
 
@@ -751,6 +827,7 @@
   Scene_Map.prototype.update = function () {
     _Scene_Map_update.call(this);
     if (window.$fq) window.$fq.update();
+    Portrait.update();
   };
 
   // Public API used by the writer panel and tests.
@@ -791,7 +868,7 @@
         if (mw) { mw._fqHold = false; if (mw.isOpen()) mw.terminateMessage(); }
         $gameMessage.clear();
         var w = fqWindows(); if (w.choices) w.choices.closeMenu();
-        $gameScreen.erasePicture(PIC_BG); $gameScreen.erasePicture(PIC_PORTRAIT);
+        $gameScreen.erasePicture(PIC_BG); Portrait.clear();
         window.$fq = new Director({ mode: opts.mode, serverUp: opts.serverUp, premise: opts.premise, cast: opts.cast, assetIndex: extra.assetIndex, recordedKeys: extra.recordedKeys });
         window.$fq.request(null);
         if (window.ForkquillWriter) window.ForkquillWriter.onStart(window.$fq);
