@@ -33,7 +33,7 @@ const state = () => page.evaluate(() => {
     writingOpen: !!(w && w.writing.isOpen()), var1: $gameVariables.value(1), var2: $gameVariables.value(2),
     switchNames: $dataSystem.switches.slice(1, 8), switches: [1, 2, 3, 4, 5, 6, 7].map((i) => $gameSwitches.value(i)),
     pictures: [1, 2].map((i) => $gameScreen.picture(i) && $gameScreen.picture(i).name()),
-    msgOpen: !!(mw && mw.openness > 0), hold: !!(mw && mw._fqHold), layout: layoutCheck(), lean: leanCheck(),
+    msgOpen: !!(mw && mw.openness > 0), hold: !!(mw && mw._fqHold), layout: layoutCheck(), lean: leanCheck(), name: nameCheck(),
     // a box portrait (grey/navy bust, framed picture) must never be on screen
     box: !!($gameScreen.picture(2) && /_(bust|navy)|framed/i.test($gameScreen.picture(2).name() || '')) || !!w.frame || !!w.prompt,
   };
@@ -44,13 +44,26 @@ const state = () => page.evaluate(() => {
     if (w.status.height !== L.statusH) p.push(`status bar ${w.status.height}px`);
     if (mw && mw.height !== L.msgH()) p.push(`message window ${mw.height}px`);
     if (mw && mw.standardFontSize() !== 22) p.push(`message font ${mw.standardFontSize()}px`);
-    const c = w.choices;
+    const c = w.choices, nb = mw && mw._fqNameBox;
+    if (nb && nb.isShown()) {
+      if (nb.x !== L.margin || nb.y + nb.height !== L.msgTop() || nb.height !== 38) p.push(`name tab at ${nb.x},${nb.y} ${nb.width}x${nb.height}`);
+      if (nb.width > Math.floor(Graphics.boxWidth * 0.45)) p.push(`name tab ${nb.width}px wide`);
+    }
     if (c.isOpen()) {
       if (c.width > Math.floor(Graphics.boxWidth * 0.45)) p.push(`choices ${c.width}px wide`);
-      if (c.x !== L.margin || c.y + c.height !== L.msgTop()) p.push(`choices at ${c.x},${c.y}+${c.height}`);
+      // stacked: choices sit on the name tab while a speaker's page is shown, else on the message window
+      if (c.x !== L.margin || c.y + c.height !== ForkquillLean.stackTop(mw)) p.push(`choices at ${c.x},${c.y}+${c.height} (stack top ${ForkquillLean.stackTop(mw)})`);
+      if (nb && nb.isShown() && c.y + c.height > nb.y) p.push('choices overlap the name tab');
       if (c.height !== c.fittingHeight(c.maxItems())) p.push(`choices height ${c.height} for ${c.maxItems()} rows`);
     }
     return p;
+  }
+  // Name tab: a page waiting on screen shows its speaker in the tab, narration shows no tab.
+  function nameCheck() {
+    const nb = mw && mw._fqNameBox;
+    if (!nb || !mw.isOpen() || !(mw.pause || mw._fqHold)) return null;
+    const shown = nb.isShown() ? nb.name() : '';
+    return { speaker: d.pageSpeaker || '', shown, ok: shown === (d.pageSpeaker || '') };
   }
   // Layout check: no window may cover the portrait's face (top 45% of the sprite); the face must sit
   // between the status bar and the message window; the status bar must not touch the portrait at all.
@@ -62,7 +75,7 @@ const state = () => page.evaluate(() => {
     const hit = (a, b) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
     const rect = (win) => ({ x: win.x, y: win.y, width: win.width, height: win.height });
     const v = [];
-    const wins = { status: w.status, writing: w.writing, choices: w.choices, message: mw };
+    const wins = { status: w.status, writing: w.writing, choices: w.choices, message: mw, name: mw && mw._fqNameBox };
     for (const [name, win] of Object.entries(wins)) {
       if (!win || (name !== 'status' && win.openness <= 0)) continue;
       if (hit(rect(win), face)) v.push(`${name} covers face`);
@@ -82,6 +95,11 @@ function noteLayout(s, label) {
   if (s.box) layoutLog.boxSamples = (layoutLog.boxSamples || 0) + 1;
   for (const v of s.lean) { layoutLog.lean = layoutLog.lean || []; if (layoutLog.lean.length < 20) layoutLog.lean.push(`${label}: ${v}`); }
   if (s.layout.portrait) layoutLog.withPortrait++;
+  if (s.name) {
+    const n = layoutLog.nameTab = layoutLog.nameTab || { speakerPages: 0, narrationPages: 0, mismatches: [] };
+    if (s.name.speaker) n.speakerPages++; else n.narrationPages++;
+    if (!s.name.ok && n.mismatches.length < 10) n.mismatches.push(`${label}: page of "${s.name.speaker}" shows tab "${s.name.shown}"`);
+  }
   for (const v of s.layout.violations) if (layoutLog.violations.length < 20) layoutLog.violations.push(`${label}: ${v} ${JSON.stringify(s.layout.rects)}`);
 }
 const shot = (n) => page.screenshot({ path: `${out}/${prefix}${n}.png` });
@@ -189,10 +207,13 @@ checks.lastPageHeldWithMenu = finals.length > 0 && finals.every((f) => f.menuAct
 checks.prompts = L.filter((e) => e.type === 'prompt').map((e) => (e.shown ? 'shown' : e.duplicate ? 'already in last line' : 'empty'));
 checks.finals = finals;
 checks.writerPanel = { shown: writerShown, expected: writerExpected };
+checks.nameTab = layoutLog.nameTab || { speakerPages: 0, narrationPages: 0, mismatches: [] };
+// a speaker page must have been seen with its tab (fixture and recorded scenes all have speakers)
+checks.nameTabOk = checks.nameTab.speakerPages > 0 && checks.nameTab.mismatches.length === 0;
 report.checks = checks;
 writeFileSync(`${out}/${prefix}report.json`, JSON.stringify(report, null, 1));
 console.log(JSON.stringify(checks, null, 1));
 await browser.close();
-const pass = writerShown === writerExpected && checks.noBox && checks.leanLayout && checks.lastPageHeldWithMenu && layoutLog.violations.length === 0 && layoutCheckDetectsOverlap !== false && checks.writingIndicatorBeforeFirstChunk && checks.menuOpenedWhileStreaming && checks.pickRoundTrip && errors.length === 0;
+const pass = writerShown === writerExpected && checks.nameTabOk && checks.noBox && checks.leanLayout && checks.lastPageHeldWithMenu && layoutLog.violations.length === 0 && layoutCheckDetectsOverlap !== false && checks.writingIndicatorBeforeFirstChunk && checks.menuOpenedWhileStreaming && checks.pickRoundTrip && errors.length === 0;
 console.log(pass ? 'E2E PASS' : 'E2E FAIL');
 process.exit(pass ? 0 : 1);

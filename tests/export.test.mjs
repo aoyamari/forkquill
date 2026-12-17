@@ -35,8 +35,17 @@ const codes = new Set(r.list.map((c) => c.code));
 t('uses Show Text / Show Choices / Control Switches / Control Variables', () => [101, 401, 102, 402, 404, 121, 122].forEach((c) => assert.ok(codes.has(c), `code ${c}`)));
 const firstChoice = r.list.find((c) => c.code === 102);
 const firstSwitch = r.list.find((c) => c.code === 121);
-t('every Show Text page has at most 3 lines (name + 2, or 3 of narration)', () => {
-  r.list.forEach((c, i) => { if (c.code !== 101) return; let n = 0; for (let j = i + 1; r.list[j] && r.list[j].code === 401; j++) n++; assert.ok(n >= 1 && n <= 3, `page at #${i}: ${n} lines`); });
+const NAME_LINE = /^\\C\[6\](.+?)\\C\[0\]$/;
+t('every Show Text page has at most 3 body lines (a speaker page adds a \\C[6]Name\\C[0] line for the name tab)', () => {
+  let speakerPages = 0;
+  r.list.forEach((c, i) => {
+    if (c.code !== 101) return;
+    const lines = []; for (let j = i + 1; r.list[j] && r.list[j].code === 401; j++) lines.push(r.list[j].parameters[0]);
+    const named = lines.length > 1 && NAME_LINE.test(lines[0]); if (named) speakerPages++;
+    const body = lines.length - (named ? 1 : 0);
+    assert.ok(body >= 1 && body <= 3 && lines.length <= 4, `page at #${i}: ${lines.length} lines`);
+  });
+  assert.ok(speakerPages >= 2, `speaker pages ${speakerPages}`);
 });
 const BOX = /_(bust|navy)|framed/i;
 t('portraits are cut-outs only: no framed/_bust/_navy picture, a speaker without one gets Erase Picture', () => {
@@ -79,13 +88,21 @@ await page.evaluate(() => {
 });
 const press = async () => { await page.keyboard.down('Enter'); await page.waitForTimeout(50); await page.keyboard.up('Enter'); };
 await press(); // New Game
-let shotChoice = false, choiceLayout = null;
+let shotChoice = false, choiceLayout = null, nameTab = null;
 for (let i = 0; i < 400; i++) {
   const s = await page.evaluate(() => {
     const sc = SceneManager._scene, mw = sc && sc._messageWindow;
     return { map: sc && sc.constructor.name === 'Scene_Map', choice: !!(mw && mw._choiceWindow && mw._choiceWindow.active), busy: !!(window.$gameMessage && $gameMessage.isBusy()), done: !!(window.$gameSelfSwitches && $gameSelfSwitches.value([1, 1, 'A'])) };
   });
   if (s.map && s.done && !s.busy) break;
+  if (!nameTab && s.map && s.busy) {
+    const n = await page.evaluate(() => {
+      const mw = SceneManager._scene._messageWindow, nb = mw._fqNameBox;
+      if (!nb || !nb.isShown() || !mw.isOpen() || !mw.pause) return null;
+      return { name: nb.name(), x: nb.x, y: nb.y, w: nb.width, h: nb.height, msgY: mw.y, rows: mw.numVisibleRows(), text: (mw._textState && mw._textState.text) || '' };
+    });
+    if (n) { nameTab = n; await page.screenshot({ path: join(screens, 'export-lean-name.png') }); }
+  }
   if (s.choice && !shotChoice) {
     shotChoice = true;
     await page.waitForTimeout(300);
@@ -125,11 +142,18 @@ t('compact choice list: left, directly above the message window, <= 45% wide, he
   assert.ok(c.w <= Math.floor(816 * 0.45), `width ${c.w}`);
   assert.equal(c.h, choiceLayout.fit);
 });
+t('name tab: a speaker page shows the name in a tab above the message window\'s left edge, body keeps 3 lines', () => {
+  assert.ok(nameTab, 'a speaker page was shown with the name tab');
+  assert.ok(['Isolde', 'Bram'].includes(nameTab.name), nameTab.name);
+  assert.equal(nameTab.x, 8); assert.equal(nameTab.y + nameTab.h, nameTab.msgY); assert.equal(nameTab.h, 38);
+  assert.ok(nameTab.w <= Math.floor(816 * 0.45));
+  assert.equal(nameTab.rows, 3);
+});
 t('every displayed line fits the message window', () => assert.deepEqual(tooWide, []));
 t('Show Text pages were displayed', () => assert.ok(result.log.filter((l) => l[0] === 'text').length >= 3));
 t('Show Choices displayed the recorded labels', () => assert.deepEqual(result.log.find((l) => l[0] === 'choices')[1], firstChoice.parameters[0]));
 t('choice 1 picked -> variable 1 = 1, variable 2 = depth', () => { assert.equal(result.var1, 1); assert.ok(result.var2 >= 1); });
 t('flag switch of the picked branch is ON', () => assert.ok(result.switches.some(([, on]) => on) && firstSwitch));
 t('no runtime errors or missing files', () => assert.deepEqual(errors, []));
-console.log(JSON.stringify({ choiceLayout, texts: result.log.filter((l) => l[0] === 'text').length, choices: result.log.filter((l) => l[0] === 'choices').map((l) => l[1]), var1: result.var1, var2: result.var2, switches: result.switches, pictures: result.pictures }));
+console.log(JSON.stringify({ choiceLayout, nameTab: nameTab && { ...nameTab, text: undefined }, texts: result.log.filter((l) => l[0] === 'text').length, choices: result.log.filter((l) => l[0] === 'choices').map((l) => l[1]), var1: result.var1, var2: result.var2, switches: result.switches, pictures: result.pictures }));
 console.log(`${pass}/${pass} export tests passed`);

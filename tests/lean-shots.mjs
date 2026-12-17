@@ -23,7 +23,7 @@ const report = { prefix, frames: {}, errors: [] };
 // every window that is on screen (open, visible), with its rect; coverage = union area / screen area
 const measure = () => {
   const sc = SceneManager._scene, w = sc._fq || {}, mw = sc._messageWindow;
-  const wins = Object.assign({ message: mw }, w);
+  const wins = Object.assign({ message: mw, name: mw && mw._fqNameBox }, w);
   const rects = {};
   for (const [n, win] of Object.entries(wins)) {
     if (!win || !win.visible || win.openness < 255 || !win.width || !win.height) continue;
@@ -49,8 +49,10 @@ async function run(name, g) {
     if (live) window.__fqPage = live;
     const text = mw && mw.openness > 0 ? window.__fqPage || '' : '';
     const pic = $gameScreen.picture(2);
+    // the speaker's name is in the name tab above the message window (narration has no tab)
+    const nb = mw && mw._fqNameBox, tab = nb && nb.isShown() ? nb.name() : '';
     return d && { done: d.done, streaming: d.streaming, depth: d.depth, pause: !!(mw && mw.pause), hold: !!(mw && mw._fqHold), msgOpen: !!(mw && mw.isOpen()),
-      speaking: who ? new RegExp('C\\[6\\]' + who + '\\b').test(text) : false, anySpeaker: /C\[6\]/.test(text), page: text.replace(/\x1b/g, '\\').slice(0, 160),
+      speaking: who ? tab === who : false, anySpeaker: !!tab, tab, page: text.replace(/\x1b/g, '\\').slice(0, 160),
       menuOpen: !!(w && w.choices.isOpen()), menuActive: !!(w && w.choices.active), portraitShown: !!(pic && pic.name() && pic.opacity() > 250) };
   }, g ? g.name : null);
   await page.goto(`${base}/?mode=recorded&t=${Date.now()}`);

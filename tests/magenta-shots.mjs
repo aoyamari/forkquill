@@ -70,8 +70,10 @@ for (const [name, g] of Object.entries(GAME)) {
     if (live) window.__fqPage = live;
     const text = mw && mw.openness > 0 ? window.__fqPage || '' : '';
     const pic = $gameScreen.picture(2);
+    // the speaker's name is in the name tab above the message window (narration has no tab)
+    const nb = mw && mw._fqNameBox, tab = nb && nb.isShown() ? nb.name() : '';
     return d && { done: d.done, streaming: d.streaming, depth: d.depth, pause: !!(mw && mw.pause), msgOpen: !!(mw && mw.openness > 0),
-      speaking: new RegExp('C\\[6\\]' + who + '\\b').test(text), menuOpen: !!(w && w.choices.isOpen()), menuActive: !!(w && w.choices.active), menuRows: w ? w.choices.maxItems() : 0,
+      speaking: tab === who, tab, menuOpen: !!(w && w.choices.isOpen()), menuActive: !!(w && w.choices.active), menuRows: w ? w.choices.maxItems() : 0,
       portrait: pic ? pic.name() : null, portraitShown: !!(pic && pic.opacity() > 250),
       title: d.title || null };
   }, g.name);

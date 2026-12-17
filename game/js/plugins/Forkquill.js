@@ -92,10 +92,11 @@
     if (cur) lines.push(cur);
     return lines;
   }
-  // Message pages of at most LEAN.msgRows lines (the speaker's name takes the first line of each page).
+  // Message pages of LEAN.msgRows text lines. A speaker page starts with a \C[6]Name\C[0] line, which
+  // ForkquillLayout.js moves into the name tab above the message window (so the body keeps 3 lines).
   function pages(header, text, color) {
     var max = LEAN.msgTextWidth() - 8;
-    var lines = wrap(text, max), out = [], per = header ? LEAN.msgRows - 1 : LEAN.msgRows;
+    var lines = wrap(text, max), out = [], per = LEAN.msgRows;
     for (var i = 0; i < lines.length || i === 0; i += per) {
       var chunk = lines.slice(i, i + per).map(function (l) { return (color ? '\\C[' + color + ']' : '') + escapeMV(l); });
       out.push(header ? ['\\C[6]' + escapeMV(header) + '\\C[0]'].concat(chunk) : chunk);
@@ -155,6 +156,7 @@
     this.promptQueued = false;   // the menu's prompt went into the message queue (or was already shown)
     this.promptOnScreen = false; // the page in the message window is the prompt
     this.lastBeatText = '';      // text of the last narration/speaker beat, to avoid repeating the prompt
+    this.pageSpeaker = '';       // speaker of the page in the message window ('' for narration)
   };
 
   Director.prototype.mark = function (type, data) {
@@ -317,7 +319,7 @@
       this.lastBeatText = p.text || '';
     } else if (b.typeName === 'Speaker') {
       var asset = p.portrait ? this.loadAsset('portrait', p.name || '', p.portrait) : null;
-      pages(p.name || '???', p.line || '').forEach(function (pg) { this.queue.push({ lines: pg, speaker: true, portrait: asset }); }, this);
+      pages(p.name || '???', p.line || '').forEach(function (pg) { this.queue.push({ lines: pg, speaker: p.name || '???', portrait: asset }); }, this);
       this.lastBeatText = p.line || '';
       if (!this.sceneSpeakers.some(function (s) { return s.name === p.name; })) this.sceneSpeakers.push({ name: p.name, portrait: p.portrait || '' });
       if (this.sceneFacts.length < 3) this.sceneFacts.push((p.name || '') + ': "' + firstSentence(p.line) + '"');
@@ -363,6 +365,7 @@
       $gameMessage.setBackground(0);
       page.lines.forEach(function (l) { $gameMessage.add(l); });
       this.promptOnScreen = !!page.prompt;
+      this.pageSpeaker = page.speaker || ''; // shown in the name tab; narration and the prompt have none
       // a speaker without a usable cut-out speaks with no portrait (never someone else's face)
       if (page.speaker) { if (page.portrait) this.showPortrait(page.portrait); else this.hidePortrait('no portrait in the scene'); }
       this.mark('page', { left: this.queue.length });
@@ -575,7 +578,8 @@
     this.width = this._width;
     this.height = this.windowHeight();
     this.x = LAYOUT.margin;
-    this.y = LAYOUT.msgTop() - this.height;
+    this._fqTop = LEAN.stackTop(SceneManager._scene._messageWindow);
+    this.y = this._fqTop - this.height;
     this.createContents();
   };
   Window_FQChoices.prototype.drawItem = function (index) {
@@ -620,6 +624,9 @@
   var ARM_MS = 250;
   Window_FQChoices.prototype.activate = function () { Window_Command.prototype.activate.call(this); this._fqArmed = false; this._fqArmAt = performance.now() + ARM_MS; };
   Window_FQChoices.prototype.update = function () {
+    // directly above the message window, or above the name tab while a speaker's page is shown
+    var top = LEAN.stackTop(SceneManager._scene._messageWindow);
+    if (this.openness > 0 && top !== this._fqTop) { this._fqTop = top; this.y = top - this.height; }
     if (this.active && !this._fqArmed && performance.now() >= this._fqArmAt && !Input.isPressed('ok') && !TouchInput.isPressed()) this._fqArmed = true;
     if (this.active && !this._fqArmed && (Input.isTriggered('ok') || TouchInput.isTriggered())) window.$fq && window.$fq.mark('ok-ignored', {});
     Window_Command.prototype.update.call(this);

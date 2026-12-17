@@ -7,8 +7,10 @@ export const VAR_CHOICE = 1;
 export const VAR_DEPTH = 2;
 const PIC_BG = 1, PIC_PORTRAIT = 2;
 // Same lean VN layout as the live renderer (window sizes come from the ForkquillLayout plugin shipped with
-// the export): message window 3 lines at the bottom, so a page is the speaker's name + 2 lines or 3 lines
-// of narration; choices compact on the left directly above it; portraits (360x480 cut-outs) scaled to
+// the export): message window 3 lines at the bottom. A speaker page is a \C[6]Name\C[0] line + 3 lines:
+// ForkquillLayout.js shows that first line in a name tab above the message window (without the plugin,
+// MV's stock 4-line window shows it as the first line). Narration pages are 3 lines, no tab. Choices
+// compact on the left directly above the message window (or the name tab); portraits (360x480 cut-outs) scaled to
 // 520 px high, bottom-aligned on the right (x = 816 - 390 - 8, y = 624 - 520), face above the message window.
 // A speaker with no usable cut-out gets no portrait (Erase Picture), never a box.
 const PORTRAIT = { x: 418, y: 104, scale: 108 };
@@ -31,7 +33,7 @@ function wrapText(text, max = WRAP) {
 }
 
 function showText(list, indent, lines, header) {
-  const per = header ? MSG_ROWS - 1 : MSG_ROWS;
+  const per = MSG_ROWS;
   for (let i = 0; i < lines.length; i += per) {
     list.push({ code: 101, indent, parameters: ['', 0, 0, 2] });
     if (header) list.push({ code: 401, indent, parameters: [`\\C[6]${esc(header)}\\C[0]`] });
