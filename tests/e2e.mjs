@@ -91,6 +91,9 @@ const q = mode === 'fixture' ? `mode=fixture&cps=90${extra ? '&' + extra : ''}` 
 await page.goto(`${base}/?${q}`);
 await page.waitForFunction(() => window.$fq && window.$fq.log.length > 0, null, { timeout: 20000 });
 let ttfbShot = false;
+// The writer panel and its edge toggle exist only in live mode or with ?debug=1 / ?writer=1.
+const writerShown = await page.evaluate(() => !!document.getElementById('fq-writer') || !!document.getElementById('fq-toggle'));
+const writerExpected = mode === 'live' || /(^|&)(debug|writer)=1/.test(extra);
 
 // A patient reader: never presses OK while the model is still writing (auto-advance must carry the pages),
 // presses OK for pages left after the stream ended, picks only once the menu is active.
@@ -185,10 +188,11 @@ checks.leanLayout = !(layoutLog.lean || []).length;
 checks.lastPageHeldWithMenu = finals.length > 0 && finals.every((f) => f.menuActive && f.hold && f.msgOpen);
 checks.prompts = L.filter((e) => e.type === 'prompt').map((e) => (e.shown ? 'shown' : e.duplicate ? 'already in last line' : 'empty'));
 checks.finals = finals;
+checks.writerPanel = { shown: writerShown, expected: writerExpected };
 report.checks = checks;
 writeFileSync(`${out}/${prefix}report.json`, JSON.stringify(report, null, 1));
 console.log(JSON.stringify(checks, null, 1));
 await browser.close();
-const pass = checks.noBox && checks.leanLayout && checks.lastPageHeldWithMenu && layoutLog.violations.length === 0 && layoutCheckDetectsOverlap !== false && checks.writingIndicatorBeforeFirstChunk && checks.menuOpenedWhileStreaming && checks.pickRoundTrip && errors.length === 0;
+const pass = writerShown === writerExpected && checks.noBox && checks.leanLayout && checks.lastPageHeldWithMenu && layoutLog.violations.length === 0 && layoutCheckDetectsOverlap !== false && checks.writingIndicatorBeforeFirstChunk && checks.menuOpenedWhileStreaming && checks.pickRoundTrip && errors.length === 0;
 console.log(pass ? 'E2E PASS' : 'E2E FAIL');
 process.exit(pass ? 0 : 1);

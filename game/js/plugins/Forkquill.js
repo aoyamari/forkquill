@@ -760,7 +760,10 @@
       return Promise.all([Forkquill.probe(), getJSON('forkquill/demo.json').catch(function () { return { premise: '', cast: [] }; })]).then(function (r) {
         var health = r[0], story = r[1];
         var mode = query.get('mode') || (health ? 'live' : 'recorded');
-        if (window.ForkquillWriter && !query.get('nowriter')) window.ForkquillWriter.init(health, mode, story);
+        // The writer panel (and its edge toggle) is a tool for live mode. In recorded/fixture mode it is
+        // hidden unless ?debug=1 or ?writer=1, so the public demo shows only the game.
+        var writer = !query.get('nowriter') && (mode === 'live' || query.get('debug') === '1' || query.get('writer') === '1');
+        if (window.ForkquillWriter && writer) window.ForkquillWriter.init(health, mode, story);
         if (query.get('autostart') === '0') return null;
         return Forkquill.start({ mode: mode, serverUp: !!health, premise: story.premise, cast: story.cast });
       });

@@ -150,6 +150,7 @@
       refreshBranches();
     },
     onStart: function (d) {
+      if (!ui.premise) return; // panel not built (hidden in recorded mode)
       ui.credit.textContent = 'Art generated with Monid: ' + ((state.health && state.health.tool) || 'minimax /v1/image_generation');
       clearInterval(state.timer);
       var seen = '';

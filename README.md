@@ -77,7 +77,8 @@ The status bar always says which mode is running:
 
 ## Writer mode
 
-The writer panel next to the game has a premise, the cast (name + look), "Prepare cast art", "Start
+In live mode the writer panel sits next to the game. The recorded demo hides it; add `?writer=1`
+(or `?debug=1`) to the URL to open it read-only. It has a premise, the cast (name + look), "Prepare cast art", "Start
 story", the list of recorded branches, and "Export to RPG Maker MV". In live mode, branches that
 were already recorded replay. Only unexplored choices go to the model, so the story tree stays
 stable. The first recording of a branch is canonical.
