@@ -7,15 +7,17 @@
   "scripts": {
     "build": "node tools/build-core.mjs && node tools/gen-data.mjs && node tools/gen-assets.mjs && node tools/build-parser.mjs",
     "serve": "node server/server.mjs",
-    "test": "node tests/unit.test.mjs && node tests/monid-cache.test.mjs && node tests/export.test.mjs",
+    "test": "node tests/unit.test.mjs && node tests/monid-cache.test.mjs && node tests/export.test.mjs && node tests/live-fn.test.mjs",
     "test:e2e": "node tests/e2e.mjs fixture",
     "export": "node tools/export-mv.mjs",
     "build:static": "node tools/build-static.mjs",
     "serve:static": "node tools/serve-static.mjs dist 4319",
+    "serve:live-harness": "node tools/live-harness.mjs dist 4320",
     "measure": "node tools/measure-providers.mjs"
   },
   "license": "MIT",
   "dependencies": {
+    "@netlify/blobs": "11.1.13",
     "@openuidev/lang-core": "1.3.0",
     "esbuild": "0.28.2",
     "jpeg-js": "0.4.4",

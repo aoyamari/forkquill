@@ -142,7 +142,7 @@
       state.health = health; state.mode = mode;
       if (!ui.premise) build();
       fill(story);
-      var live = mode === 'live';
+      var live = mode === 'live' && !(health && health.static); // the static site's live mode cannot edit the story
       ui.mode.textContent = live ? 'Live mode: local server, real model (' + (health.chain[0] || 'no provider') + ').' : mode === 'recorded' ? 'Recorded mode: replays real model streams with their original timing. Editing needs the local server (see README).' : 'Fixture mode (tests).';
       [ui.premise, ui.btnAdd, ui.btnPregen].forEach(function (n) { n.disabled = !live; });
       Array.prototype.forEach.call(ui.cast.querySelectorAll('input,button'), function (n) { n.disabled = !live; });
