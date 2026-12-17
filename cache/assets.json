@@ -712,36 +712,6 @@
     "bytes": 85880,
     "at": "2026-12-16T18:53:34.598Z"
   },
-  "portrait|Bram|Bram with a frost-bitten scarf wrapped tightly, his eyes wide and darting toward the cracking ice": {
-    "kind": "portrait",
-    "character": "Bram",
-    "prompt": "Bram with a frost-bitten scarf wrapped tightly, his eyes wide and darting toward the cracking ice",
-    "file": "fq_1cd16971c8ce51dc.png",
-    "tool": "minimax /v1/image_generation",
-    "model": "image-01",
-    "subjectReference": "75b0a9175c601fe7",
-    "runId": "01MA037513QVPR9WENZQ28DWB7",
-    "costUsd": 0.0035,
-    "mask": "key",
-    "keyedRatio": 0.448,
-    "bytes": 335336,
-    "at": "2026-12-16T18:53:35.537Z"
-  },
-  "portrait|Isolde|Isolde with her thick grey braid and heavy, salt-stained wool coat, holding a glowing lantern": {
-    "kind": "portrait",
-    "character": "Isolde",
-    "prompt": "Isolde with her thick grey braid and heavy, salt-stained wool coat, holding a glowing lantern",
-    "file": "fq_3e4ebb478106708f.png",
-    "tool": "minimax /v1/image_generation",
-    "model": "image-01",
-    "subjectReference": "fd439e99f8f00b07",
-    "runId": "01MA0374QB9HBY6RB4X8T167C3",
-    "costUsd": 0.0035,
-    "mask": "key",
-    "keyedRatio": 0.448,
-    "bytes": 292733,
-    "at": "2026-12-16T18:53:38.638Z"
-  },
   "background||the dark, glass-like surface of the frozen lake illuminated by a flickering lantern": {
     "kind": "background",
     "character": "",

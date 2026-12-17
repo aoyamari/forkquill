@@ -13,7 +13,7 @@ import { EXAMPLES, exampleIndex, systemPrompt, userMessage } from '../src/prompt
 import { streamStats } from '../server/providers.mjs';
 import { Monid } from '../server/monid.mjs';
 import { processBackground, processPortrait, matteStats, mattePasses } from '../server/imaging.mjs';
-import { chooseFallback, boxAssets } from '../server/portraits.mjs';
+import { chooseFallback, boxAssets, hairTone, hairExpectation } from '../server/portraits.mjs';
 import * as imaging from '../server/imaging.mjs';
 import { portraitPrompt } from '../server/monid.mjs';
 import { decodePng } from '../tools/png.mjs';
@@ -215,6 +215,54 @@ t('7 demo portraits valid: decoded cut-outs pass the matte check, aliases point 
     n++;
   }
   console.log(`   (demo portraits checked: ${n})`);
+});
+
+// Every shipped portrait: right character (hair tone from the locked costume), a passing magenta cut-out,
+// either its own passing attempt or an alias of one. Runs on cache/assets.json and on dist/ if built.
+function portraitProblems(idx, pics, chars) {
+  const out = [];
+  for (const [k, e] of Object.entries(idx)) {
+    if (e.kind !== 'portrait' || !(e.file || e.name)) continue;
+    const file = e.file || e.name, who = k.split('|')[1];
+    if (e.character && e.character !== who) out.push(`${k}: character ${e.character}`);
+    if (e.mask !== 'chroma') out.push(`${k}: mask ${e.mask}`);
+    if (e.attempts || e.aliasOf) { // full cache entry
+      const ok = e.aliasOf ? idx[e.aliasOf] && idx[e.aliasOf].file === file && !idx[e.aliasOf].aliasOf && idx[e.aliasOf].character === who
+        : e.attempts.some((a) => a.pass && a.file === file);
+      if (!ok) out.push(`${k}: neither a passing attempt nor an alias of one`);
+    }
+    if (!existsSync(pics + file)) continue;
+    const img = decodePng(readFileSync(pics + file));
+    if (!mattePasses(matteStats(img, 'magenta'))) out.push(`${k}: ${file} fails the matte check`);
+    const want = hairExpectation(chars[who] && chars[who].costume), tone = hairTone(img);
+    if (!want) out.push(`${k}: no hair colour in ${who}'s costume`);
+    else if (!want.ok(tone)) out.push(`${k}: ${file} hair tone ${tone.toFixed(1)}, ${who} should be ${want.tone}`);
+  }
+  return out;
+}
+t('every portrait shipped (cache index and dist/) is its labelled character and a passing cut-out or an alias of one', () => {
+  const chars = JSON.parse(readFileSync(new URL('../cache/characters.json', import.meta.url), 'utf8'));
+  const idx = JSON.parse(readFileSync(new URL('../cache/assets.json', import.meta.url), 'utf8'));
+  const game = new URL('../game/img/pictures/', import.meta.url).pathname;
+  assert.deepEqual(portraitProblems(idx, game, chars), []);
+  // negative control: the two orphan takes removed from the index are flagged (wrong character + key mask)
+  const orphans = {
+    'portrait|Bram|Bram with a frost-bitten scarf wrapped tightly, his eyes wide and darting toward the cracking ice': { kind: 'portrait', character: 'Bram', file: 'fq_1cd16971c8ce51dc.png', mask: 'key', attempts: [] },
+    'portrait|Isolde|Isolde with her thick grey braid and heavy, salt-stained wool coat, holding a glowing lantern': { kind: 'portrait', character: 'Isolde', file: 'fq_3e4ebb478106708f.png', mask: 'key', attempts: [] },
+  };
+  const neg = portraitProblems(orphans, game, chars);
+  assert.ok(neg.some((p) => /Bram.*mask key/.test(p)) && neg.some((p) => /Isolde.*mask key/.test(p)), neg.join('; '));
+  if (existsSync(game + 'fq_1cd16971c8ce51dc.png')) assert.ok(neg.some((p) => /fq_1cd16971c8ce51dc\.png hair tone .*Bram should be dark/.test(p)), neg.join('; '));
+  // dist/: every picture is in the public index, every portrait there passes the same checks
+  const dist = new URL('../dist/', import.meta.url).pathname;
+  if (existsSync(dist + 'forkquill/assets.json')) {
+    const pub = JSON.parse(readFileSync(dist + 'forkquill/assets.json', 'utf8'));
+    const named = new Set(Object.values(pub).map((e) => e.name).filter(Boolean));
+    assert.deepEqual(readdirSync(dist + 'img/pictures').filter((f) => /^fq_/.test(f) && !named.has(f)), [], 'unreferenced pictures in dist');
+    const portraits = Object.fromEntries(Object.entries(pub).filter(([, e]) => e.kind === 'portrait' && e.name).map(([k, e]) => [k, { ...e, character: k.split('|')[1] }]));
+    assert.deepEqual(portraitProblems(portraits, dist + 'img/pictures/', chars), []);
+    console.log(`   (dist portraits checked: ${Object.keys(portraits).length} keys, ${new Set(Object.values(portraits).map((e) => e.name)).size} files)`);
+  }
 });
 
 t('every recorded demo scene is valid OpenUI Lang (Rule Zero: no prose, no parse errors)', () => {
