@@ -62,7 +62,7 @@ t('global daily cap (200 by default): refused for everyone, status says so, next
   let clock = Date.parse('2026-12-17T10:00:00Z');
   const l = live({ limits: { dailyGenerations: 3 }, now: () => clock });
   assert.equal(l.limits.dailyGenerations, 3);
-  assert.equal(live().limits.dailyGenerations, 200);
+  assert.deepEqual([live().limits.dailyGenerations, live().limits.perIpDaily, live().limits.dailyComputeSec], [200, 15, 900]); // production defaults
   for (let i = 0; i < 3; i++) await read(await l.scene(post(pick), { ip: `192.0.2.${i}` }));
   const r = await l.scene(post(pick), { ip: '192.0.2.99' });
   assert.equal(r.status, 429); assert.equal((await r.json()).reason, 'daily-cap');

@@ -126,6 +126,8 @@
     this.assetIndex = opts.assetIndex || null;      // static/recorded: assetKey -> {name, tool}
     this.recordedKeys = opts.recordedKeys || null;  // recorded: set of branch keys that exist
     this.staticLive = !!opts.staticLive;            // live mode on the static site (serverless /api/scene)
+    this.live = opts.live || null;                  // { left, cap }: live scenes left today (static site)
+    this.liveOff = opts.liveOff || null;            // why live mode is off (shown in the status bar)
     this.credit = '';
     this.depth = 0;
     this.lastPick = null;
@@ -189,7 +191,7 @@
     if (replay) {
       getJSON('forkquill/recordings/' + key + '.json').then(function (rec) {
         self.source = 'recorded:' + rec.provider + ':' + rec.model;
-        self.sourceLabel = (self.mode === 'live' ? 'RECORDED (saved branch) · ' : 'RECORDED real stream · ') + rec.model + ' · ' + String(rec.recordedAt).slice(0, 10) + ' · original timing';
+        self.sourceLabel = (self.mode === 'live' ? (self.staticLive ? 'RECORDED branch · ' : 'RECORDED (saved branch) · ') : 'RECORDED real stream · ') + rec.model + ' · ' + String(rec.recordedAt).slice(0, 10) + ' · original timing';
         var pos = 0;
         rec.timing.forEach(function (t, i) {
           var slice = rec.text.slice(pos, pos + t[1]); pos += t[1];
@@ -212,7 +214,7 @@
         var fb = res.headers.get('X-Fallback');
         if (fb) self.sourceLabel += ' (fallback after ' + fb + ')';
         var left = res.headers.get('X-Live-Remaining');
-        if (left && self.staticLive) self.sourceLabel += ' · ' + left + ' left today';
+        if (left && self.staticLive && self.live) self.live.left = Number(left);
         // static site: a cap, a rate limit or no model answering sends the player back to the recorded demo
         if (!res.ok && (self.staticLive || res.headers.get('X-Fallback-Recorded'))) {
           return res.text().then(function (t) {
@@ -231,20 +233,30 @@
         }
         return pump();
       })
-      .catch(function (e) { if (e.name !== 'AbortError') self.fail('Stream error: ' + e.message); });
+      .catch(function (e) {
+        if (e.name === 'AbortError') return;
+        if (self.staticLive) self.liveFallback('network', 'the live endpoint did not answer.');
+        else self.fail('Stream error: ' + e.message);
+      });
   };
 
   // Live mode on the static site is not available any more (daily cap, per-IP cap, rate limit, no model):
   // go back to the last scene of this path that is in the recorded demo and replay it, with a notice.
   Director.prototype.liveFallback = function (reason, message) {
     this.mark('live-fallback', { reason: reason });
-    this.mode = 'recorded'; this.staticLive = false;
+    this.mode = 'recorded'; this.staticLive = false; this.liveOff = liveOffText(reason);
     var self = this, keyOf = function () { return core().branchKey({ premise: self.story.premise, cast: self.story.cast, path: self.path }); };
     while (this.path.length && !(this.recordedKeys && this.recordedKeys.has(keyOf()))) { this.path.pop(); this.summaries.pop(); }
     this.depth = this.path.length;
     $gameVariables.setValue(VAR_DEPTH, this.depth);
     this.request(null);
     this.notice('Live mode stopped: ' + message + ' Back to the recorded demo.');
+  };
+  // Status bar tag: live scenes left today while live mode is on, or why it is off.
+  Director.prototype.liveTag = function () {
+    if (this.staticLive && this.live) return this.live.left + '/' + this.live.cap + ' live scenes left today';
+    if (this.liveOff) return 'live off: ' + this.liveOff;
+    return '';
   };
   Director.prototype.notice = function (msg) {
     pages('', msg, 14).forEach(function (pg) { this.queue.push({ lines: pg }); }, this);
@@ -475,6 +487,11 @@
 
   // The picture most used for this character (or background) in the recorded demo: the scenes' own art,
   // not a stray older take. Ties go to the first key in sort order.
+  function liveOffText(reason) {
+    return ({ 'daily-cap': 'daily limit reached', 'ip-daily-cap': 'your daily limit reached', 'compute-cap': 'daily budget used',
+      'provider-rate-limited': 'models rate-limited', 'provider-error': 'no model answered', 'rate-limited': 'too many requests',
+      'live-off': 'switched off', 'no-key': 'not configured', network: 'no answer' })[reason] || 'unavailable';
+  }
   function nearestAsset(index, kind, character) {
     var prefix = kind + '|' + (kind === 'portrait' ? character : '') + '|', count = {}, first = {};
     Object.keys(index).sort().forEach(function (k) {
@@ -812,6 +829,8 @@
   Window_FQStatus.prototype.lineHeight = function () { return LAYOUT.statusH - 12; };
   // (left, credit) pairs from fullest to shortest; the mode label ("RECORDED real stream", "LIVE",
   // "SIMULATED fixture") is kept longest, then the credit is shortened, then the label.
+  // The badge (LIVE / RECORDED / SIMULATED) and, on the static site, the live tag ("187/200 live scenes
+  // left today" or "live off: daily limit reached") are never dropped; everything else shortens first.
   Window_FQStatus.prototype.texts = function (d) {
     var state = d.streaming ? (d.chunks ? 'streaming' : 'waiting for first token') : (d.done ? 'done' : '');
     var counts = '  |  ' + state + ' · ' + d.text.length + ' chars / ' + d.chunks + ' chunks';
@@ -819,10 +838,14 @@
     var l1 = label.replace(' · original timing', '').replace(/google\//, '');
     var l2 = l1.replace(/ · \d{4}-\d{2}-\d{2}/, '');
     var l3 = l2.replace('RECORDED real stream', 'RECORDED');
+    var l4 = l3.split(' · ')[0].replace(/ \(fallback after .*\)$/, '');
+    var tag = d.liveTag ? d.liveTag() : '';
+    var t = function (l) { return tag ? l + ' · ' + tag : l; };
     var credit = d.credit || 'Art generated with Monid: ' + TOOL_CREDIT + ' (pending)';
     var c1 = credit.replace('Art generated with Monid: ', 'Art: Monid ').replace(' /v1/image_generation', ' image_generation');
     var c2 = credit.replace('Art generated with Monid: ', 'Art: Monid · ').replace(' /v1/image_generation', '');
-    return [[label, credit], [l1, credit], [l1, c1], [l2, c1], [l2, c2], [l3, c2]].map(function (p) { return [p[0] + counts, p[1]]; });
+    return [[label, credit], [l1, credit], [l1, c1], [l2, c1], [l2, c2], [l3, c2], [l4, c2]].map(function (p) { return [t(p[0]) + counts, p[1]]; })
+      .concat([[t(l4), c2], [t(l4), 'Art: Monid']]);
   };
   Window_FQStatus.prototype.update = function () {
     Window_Base.prototype.update.call(this);
@@ -836,6 +859,7 @@
     var W = this.contentsWidth(), gap = 16, pick = t[t.length - 1];
     for (var i = 0; i < t.length; i++) if (this.textWidth(t[i][0]) + gap + this.textWidth(t[i][1]) <= W) { pick = t[i]; break; }
     var left = pick[0], credit = pick[1];
+    this._shown = left + '  ||  ' + credit; // what is on screen (tests read it)
     var cw = Math.min(this.textWidth(credit), W / 2);
     var badge = /^LIVE/.test(left) ? 3 : /^RECORDED/.test(left) ? 14 : 2;
     this.changeTextColor(this.textColor(badge));
@@ -936,14 +960,20 @@
         var health = r[0], story = r[1], notice = null;
         var mode = query.get('mode') || (health ? 'live' : 'recorded');
         var st = Forkquill.staticInfo;
-        if (st && mode === 'live' && !health) { mode = 'recorded'; notice = 'Live mode is not available: ' + ((st.liveStatus && st.liveStatus.message) || 'no live endpoint.') + ' Playing the recorded demo.'; }
+        var liveOff = null;
+        if (st && mode === 'live' && !health) {
+          mode = 'recorded';
+          notice = 'Live mode is not available: ' + ((st.liveStatus && st.liveStatus.message) || 'no live endpoint.') + ' Playing the recorded demo.';
+          liveOff = liveOffText(st.liveStatus && st.liveStatus.reason);
+        }
         var staticLive = !!(health && health.static);
+        var live = staticLive ? { left: st.liveStatus.remainingToday, cap: st.liveStatus.limits.dailyGenerations } : null;
         // The writer panel (and its edge toggle) is a tool for local live mode. Elsewhere it is hidden
         // unless ?debug=1 or ?writer=1, so the public demo shows only the game.
         var writer = !query.get('nowriter') && ((mode === 'live' && !staticLive) || query.get('debug') === '1' || query.get('writer') === '1');
         if (window.ForkquillWriter && writer) window.ForkquillWriter.init(health, mode, story);
         if (query.get('autostart') === '0') return null;
-        return Forkquill.start({ mode: mode, serverUp: !!health, staticLive: staticLive, notice: notice, premise: story.premise, cast: story.cast });
+        return Forkquill.start({ mode: mode, serverUp: !!health, staticLive: staticLive, live: live, liveOff: liveOff, notice: notice, premise: story.premise, cast: story.cast });
       });
     },
     start: function (opts) {
@@ -963,7 +993,7 @@
         $gameMessage.clear();
         var w = fqWindows(); if (w.choices) w.choices.closeMenu();
         $gameScreen.erasePicture(PIC_BG); Portrait.clear();
-        window.$fq = new Director({ mode: opts.mode, serverUp: opts.serverUp, staticLive: opts.staticLive, premise: opts.premise, cast: opts.cast, assetIndex: extra.assetIndex, recordedKeys: extra.recordedKeys });
+        window.$fq = new Director({ mode: opts.mode, serverUp: opts.serverUp, staticLive: opts.staticLive, live: opts.live, liveOff: opts.liveOff, premise: opts.premise, cast: opts.cast, assetIndex: extra.assetIndex, recordedKeys: extra.recordedKeys });
         window.$fq.request(null);
         if (opts.notice) window.$fq.notice(opts.notice);
         if (window.ForkquillWriter) window.ForkquillWriter.onStart(window.$fq);

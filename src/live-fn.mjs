@@ -15,7 +15,7 @@ import { streamChat, providerConfig } from '../server/providers.mjs';
 export const DEFAULT_LIMITS = {
   dailyGenerations: 200,  // all visitors together, per UTC day
   dailyComputeSec: 900,   // function seconds per UTC day (each second is 1 GB-s of the free credits)
-  perIpDaily: 30,         // per visitor IP per UTC day (Netlify's rateLimit config adds a per-minute cap)
+  perIpDaily: 15,         // per visitor IP per UTC day (Netlify's rateLimit config adds a per-minute cap)
   ttfbMs: 8000,           // no first token by then: next model in the chain
   totalMs: 30000,         // whole stream (Netlify ends streaming functions at 60 s)
   bodyBytes: 16384,

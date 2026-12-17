@@ -17,3 +17,6 @@ game/img/pictures/fq_*
 game/img/pictures/gen_*
 dist/
 exports/
+
+# Netlify CLI state (site link) stays local
+.netlify/

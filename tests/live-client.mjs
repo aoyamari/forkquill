@@ -22,7 +22,7 @@ const state = () => page.evaluate(() => {
   const d = window.$fq, sc = SceneManager._scene, mw = sc && sc._messageWindow, w = sc && sc._fq;
   return d && { mode: d.mode, staticLive: d.staticLive, depth: d.depth, path: d.path.slice(), source: d.source, label: d.sourceLabel, title: d.title, streaming: d.streaming, done: d.done,
     pause: !!(mw && mw.pause), menuActive: !!(w && w.choices.active), labels: d.labels.slice(), locked: w ? (w.choices._fqItems || []).filter((i) => i.locked).map((i) => i.label) : [],
-    portrait: $gameScreen.picture(2) && $gameScreen.picture(2).name() };
+    portrait: $gameScreen.picture(2) && $gameScreen.picture(2).name(), bar: w && w.status._shown };
 });
 async function play(limit = 90000) {
   const t0 = Date.now(); let s;
@@ -46,7 +46,8 @@ if (scenario === 'off') {
   report.notice = await page.evaluate(() => window.$fq.log.filter((e) => e.type === 'notice').map((e) => e.message));
   await page.screenshot({ path: `${out}/${prefix}off.png` });
   report.steps.opening = await play();
-  pass = report.steps.start.mode === 'recorded' && !report.steps.start.staticLive && /Live mode is not available/.test(report.notice[0] || '') && report.steps.opening.menuActive;
+  pass = report.steps.start.mode === 'recorded' && !report.steps.start.staticLive && /Live mode is not available/.test(report.notice[0] || '') && report.steps.opening.menuActive
+    && /^RECORDED.* · live off: /.test(report.steps.opening.bar || '');
 } else {
   report.steps.start = await state();
   report.steps.b1 = await play();                       // opening: recorded replay
@@ -69,7 +70,9 @@ if (scenario === 'off') {
   report.liveTiming = await page.evaluate(() => { const L = window.$fq.log, r = L.find((e) => e.type === 'request' && e.depth === 2), f = L.find((e) => e.type === 'first-chunk' && e.depth === 2), e = L.find((x) => x.type === 'stream-end' && x.depth === 2); return { ttfbMs: f && r ? f.t - r.t : null, streamMs: e && f ? e.t - f.t : null, chunks: e && e.chunks, chars: e && e.chars }; });
   const b3 = report.steps.b3;
   pass = report.steps.start.staticLive && /^recorded:/.test(report.steps.b1.source) && /^recorded:/.test(report.steps.b2.source)
-    && /^live:openui:/.test(b3.source) && b3.depth === 2 && b3.menuActive && b3.labels.length >= 2 && b3.locked.length === 0;
+    && /^live:openui:/.test(b3.source) && b3.depth === 2 && b3.menuActive && b3.labels.length >= 2 && b3.locked.length === 0
+    // status bar: badge first, and the live count on every scene of live mode
+    && /^RECORDED.* · \d+\/\d+ live scenes left today/.test(report.steps.b1.bar || '') && /^LIVE.* · \d+\/\d+ live scenes left today/.test(b3.bar || '');
   if (process.env.EXPECT_FALLBACK) {
     await pickIndex(0, 3);
     await page.waitForFunction(() => window.$fq.log.some((e) => e.type === 'notice'), null, { timeout: 10000 });
@@ -78,13 +81,14 @@ if (scenario === 'off') {
     report.fallback = await page.evaluate(() => window.$fq.log.filter((e) => e.type === 'live-fallback' || e.type === 'notice').map((e) => e.reason || e.message));
     report.steps.after = await play();
     const a = report.steps.after;
-    pass = pass && report.fallback[0] === 'daily-cap' && a.mode === 'recorded' && a.depth === 1 && /^recorded:/.test(a.source) && a.locked.includes('Demand he throw the letter away');
+    pass = pass && report.fallback[0] === 'daily-cap' && a.mode === 'recorded' && a.depth === 1 && /^recorded:/.test(a.source) && a.locked.includes('Demand he throw the letter away')
+      && /^RECORDED.* · live off: daily limit reached/.test(a.bar || '');
   }
 }
 report.api = api; report.errors = errors;
 pass = pass && errors.length === 0;
 writeFileSync(`${out}/${prefix}report.json`, JSON.stringify(report, null, 1));
-console.log(JSON.stringify({ ...report, steps: Object.fromEntries(Object.entries(report.steps).map(([k, v]) => [k, v && { mode: v.mode, depth: v.depth, source: v.source, title: v.title, labels: v.labels, locked: v.locked, portrait: v.portrait }])) }, null, 1));
+console.log(JSON.stringify({ ...report, steps: Object.fromEntries(Object.entries(report.steps).map(([k, v]) => [k, v && { mode: v.mode, depth: v.depth, source: v.source, title: v.title, labels: v.labels, locked: v.locked, portrait: v.portrait, bar: v.bar }])) }, null, 1));
 console.log(pass ? 'LIVE CLIENT PASS' : 'LIVE CLIENT FAIL');
 await browser.close();
 process.exit(pass ? 0 : 1);
