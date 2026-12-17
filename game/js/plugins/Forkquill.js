@@ -371,6 +371,7 @@
       this.mark('page', { left: this.queue.length });
     }
     if (w.choices && this.menuShown) w.choices.updateState(this);
+    if (w.help && w.choices) w.help.follow(w.choices);
     // a page that arrives behind a held page (e.g. a stream error) releases the hold so it can be read
     var mw = SceneManager._scene._messageWindow;
     if (mw && mw._fqHold && this.queue.length) { mw.terminateMessage(); this.mark('hold-released', {}); }
@@ -625,20 +626,32 @@
   Window_FQChoices.prototype.makeCommandList = function () {
     (this._fqItems || []).forEach(function (it) { this.addCommand(it.label, 'fq', it.enabled, it); }, this);
   };
+  // A choice whose branch is not in the recorded demo is locked: dimmed, with a small lock icon, and a
+  // one-line help window says why when the cursor is on it.
   Window_FQChoices.prototype.items = function (d) {
     var items = d.labels.map(function (l) {
       var rec = d.choiceRecorded(l);
-      return { label: l, tag: rec ? '' : 'not recorded', enabled: d.done && rec, raw: l };
+      return { label: l, locked: !rec, enabled: d.done && rec, raw: l };
     });
-    if (!d.done) items.push({ label: 'still writing...', tag: '', enabled: false, raw: null });
+    if (!d.done) items.push({ label: 'still writing...', locked: false, enabled: false, raw: null });
     return items;
   };
-  var TAG_FONT = 13;
-  Window_FQChoices.prototype.tagWidth = function (tag) {
-    if (!tag) return 0;
-    var f = this.contents.fontSize; this.contents.fontSize = TAG_FONT;
-    var w = this.contents.measureTextWidth(tag) + 8; this.contents.fontSize = f;
-    return w;
+  var LOCK_W = 12, LOCK_GAP = 6;
+  Window_FQChoices.prototype.isLocked = function (index) { var it = this._fqItems[index]; return !!(it && it.locked); };
+  // padlock drawn on the canvas (no icon sheet needed): shackle arc + body, 12x16 px
+  Window_FQChoices.prototype.drawLock = function (x, y) {
+    var ctx = this.contents.context;
+    ctx.save();
+    ctx.strokeStyle = ctx.fillStyle = this.textColor(0);
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(x + 2.5, y + 8); ctx.lineTo(x + 2.5, y + 5.5);
+    ctx.arc(x + 6, y + 5.5, 3.5, Math.PI, 0);
+    ctx.lineTo(x + 9.5, y + 8);
+    ctx.stroke();
+    ctx.fillRect(x + 0.5, y + 7.5, 11, 8.5);
+    ctx.restore();
+    this.contents._setDirty();
   };
   Window_FQChoices.prototype.layout = function () {
     this.resetFontSettings();
@@ -646,9 +659,7 @@
     if (pr) cap = Math.min(cap, pr.x - LAYOUT.margin * 2);
     var inner = this.padding * 2 + this.textPadding() * 2, maxW = 0;
     this._fqItems.forEach(function (it) {
-      var lw = this.textWidth(it.label), tw = this.tagWidth(it.tag);
-      it.showTag = !!tw && lw + tw + inner <= cap; // the small "not recorded" tag only where it fits
-      maxW = Math.max(maxW, lw + (it.showTag ? tw : 0));
+      maxW = Math.max(maxW, this.textWidth(it.label) + (it.locked ? LOCK_W + LOCK_GAP : 0));
     }, this);
     this._width = Math.min(cap, Math.ceil(maxW + inner));
     this.width = this._width;
@@ -662,16 +673,9 @@
     var rect = this.itemRectForText(index), it = this._fqItems[index];
     this.resetTextColor();
     this.changePaintOpacity(this.isCommandEnabled(index));
-    var tw = it && it.showTag ? this.tagWidth(it.tag) : 0;
-    this.drawText(this.commandName(index), rect.x, rect.y, rect.width - tw, 'left');
-    if (tw) {
-      var f = this.contents.fontSize;
-      this.contents.fontSize = TAG_FONT;
-      this.changeTextColor(this.textColor(8));
-      this.drawText(it.tag, rect.x + rect.width - tw + 8, rect.y, tw - 8, 'right');
-      this.contents.fontSize = f;
-      this.resetTextColor();
-    }
+    var lw = it && it.locked ? LOCK_W + LOCK_GAP : 0;
+    this.drawText(this.commandName(index), rect.x, rect.y, rect.width - lw, 'left');
+    if (lw) this.drawLock(rect.x + rect.width - LOCK_W, rect.y + Math.floor((this.lineHeight() - 16) / 2));
     this.changePaintOpacity(true);
   };
   Window_FQChoices.prototype.refreshFrom = function (d) {
@@ -709,6 +713,40 @@
   };
   Window_FQChoices.prototype.processOk = function () { if (this._fqArmed) Window_Command.prototype.processOk.call(this); };
   Window_FQChoices.prototype.closeMenu = function () { this.deactivate(); this.close(); this._fqItems = []; };
+  var HELP_LOCKED = 'Not recorded in this demo. Run live mode to generate it.';
+
+  // One-line help above the choice list, shown while the cursor is on a locked choice. Same left edge,
+  // at most 45% of the screen wide: the text shrinks from 14 px down to 11 px until it fits.
+  function Window_FQHelp() { this.initialize.apply(this, arguments); }
+  Window_FQHelp.prototype = Object.create(Window_Base.prototype);
+  Window_FQHelp.prototype.constructor = Window_FQHelp;
+  Window_FQHelp.prototype.standardPadding = function () { return 6; };
+  Window_FQHelp.prototype.lineHeight = function () { return 20; };
+  Window_FQHelp.prototype.standardFontSize = function () { return this._font || 14; };
+  Window_FQHelp.prototype.initialize = function () {
+    Window_Base.prototype.initialize.call(this, LAYOUT.margin, 0, 200, this.fittingHeight(1));
+    this.openness = 0; this._shown = ''; this.opacity = 230;
+  };
+  Window_FQHelp.prototype.setText = function (text) {
+    if (text === this._shown) return;
+    this._shown = text;
+    if (!text) { this.openness = 0; return; }
+    var cap = LEAN.choiceMaxWidth(), inner = (this.padding + this.textPadding()) * 2;
+    for (this._font = 14; this._font > 11; this._font--) { this.resetFontSettings(); if (this.textWidth(text) + inner <= cap) break; }
+    this.resetFontSettings();
+    this.width = Math.min(cap, Math.ceil(this.textWidth(text)) + inner);
+    this.createContents();
+    this.resetFontSettings();
+    this.changeTextColor(this.textColor(0));
+    this.drawText(text, this.textPadding(), 0, this.contentsWidth() - this.textPadding() * 2, 'left');
+    this.openness = 255;
+  };
+  Window_FQHelp.prototype.text = function () { return this._shown; };
+  Window_FQHelp.prototype.follow = function (choices) {
+    var on = choices.active && choices.isOpen() && choices.isLocked(choices.index());
+    this.setText(on ? HELP_LOCKED : '');
+    if (on) { this.x = choices.x; this.y = choices.y - this.height; }
+  };
   Window_FQChoices.prototype.onFqOk = function () {
     var it = this._fqItems[this.index()];
     if (!it || !it.enabled) { this.activate(); return; }
@@ -810,10 +848,11 @@
   var _createAllWindows = Scene_Map.prototype.createAllWindows;
   Scene_Map.prototype.createAllWindows = function () {
     _createAllWindows.call(this);
-    this._fq = { status: new Window_FQStatus(), writing: new Window_FQWriting(), choices: new Window_FQChoices() };
+    this._fq = { status: new Window_FQStatus(), writing: new Window_FQWriting(), choices: new Window_FQChoices(), help: new Window_FQHelp() };
     this.addWindow(this._fq.status);
     this.addWindow(this._fq.writing);
     this.addWindow(this._fq.choices);
+    this.addWindow(this._fq.help);
   };
 
   var _Scene_Map_start = Scene_Map.prototype.start;

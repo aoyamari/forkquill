@@ -56,6 +56,12 @@ const state = () => page.evaluate(() => {
       // stacked: choices sit on the name tab while a speaker's page is shown, else on the message window
       if (c.x !== L.margin || c.y + c.height !== ForkquillLean.stackTop(mw)) p.push(`choices at ${c.x},${c.y}+${c.height} (stack top ${ForkquillLean.stackTop(mw)})`);
       if (nb && nb.isShown() && c.y + c.height > nb.y) p.push('choices overlap the name tab');
+      const h = w.help;
+      if (h && h.openness > 0) {
+        if (h.width > Math.floor(Graphics.boxWidth * 0.45)) p.push(`help ${h.width}px wide`);
+        if (h.x !== c.x || h.y + h.height !== c.y) p.push(`help at ${h.x},${h.y}+${h.height} (choices y ${c.y})`);
+        if (h.textWidth(h.text()) > h.contentsWidth() - h.textPadding() * 2) p.push('help text does not fit');
+      }
       if (c.height !== c.fittingHeight(c.maxItems())) p.push(`choices height ${c.height} for ${c.maxItems()} rows`);
     }
     return p;
@@ -77,7 +83,7 @@ const state = () => page.evaluate(() => {
     const hit = (a, b) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
     const rect = (win) => ({ x: win.x, y: win.y, width: win.width, height: win.height });
     const v = [];
-    const wins = { status: w.status, writing: w.writing, choices: w.choices, message: mw, name: mw && mw._fqNameBox };
+    const wins = { status: w.status, writing: w.writing, choices: w.choices, help: w.help, message: mw, name: mw && mw._fqNameBox };
     for (const [name, win] of Object.entries(wins)) {
       if (!win || (name !== 'status' && win.openness <= 0)) continue;
       if (hit(rect(win), face)) v.push(`${name} covers face`);
@@ -92,6 +98,7 @@ const state = () => page.evaluate(() => {
 });
 const layoutLog = { samples: 0, withPortrait: 0, violations: [] };
 const finals = []; // state when each branch's menu takes input
+const lockedProbes = [];
 function noteLayout(s, label) {
   layoutLog.samples++;
   if (s.box) layoutLog.boxSamples = (layoutLog.boxSamples || 0) + 1;
@@ -140,6 +147,21 @@ async function playBranch(label) {
   for (let i = 0; i < 40 && !(await state()).layout.portrait; i++) await page.waitForTimeout(100);
   const fin = await state(); noteLayout(fin, label);
   finals.push({ label, hold: fin.hold, msgOpen: fin.msgOpen, menuActive: fin.menuActive });
+  // Locked choice (not in the recorded set): put the cursor on it, the help line must show and fit,
+  // then put the cursor back where it was.
+  const locked = await page.evaluate(() => { const c = SceneManager._scene._fq.choices; return c.active ? { index: c._fqItems.findIndex((it) => it.locked), back: c.index() } : null; });
+  if (locked && locked.index >= 0) {
+    await page.evaluate((i) => SceneManager._scene._fq.choices.select(i), locked.index);
+    await page.waitForFunction(() => SceneManager._scene._fq.help.openness === 255, null, { timeout: 3000 }).catch(() => {});
+    const ls = await state(); noteLayout(ls, `${label}-locked`);
+    const probe = await page.evaluate(() => { const sc = SceneManager._scene, c = sc._fq.choices, h = sc._fq.help, it = c._fqItems[c.index()];
+      return { label: it && it.label, enabled: it && it.enabled, text: h.text(), open: h.openness === 255, rect: [h.x, h.y, h.width, h.height], font: h.standardFontSize(), choices: [c.x, c.y, c.width, c.height] }; });
+    await shot(`${label}-locked-choice`);
+    await page.evaluate((i) => SceneManager._scene._fq.choices.select(i), locked.back);
+    await page.waitForFunction(() => SceneManager._scene._fq.help.openness === 0, null, { timeout: 3000 }).catch(() => {});
+    probe.closedAfter = await page.evaluate(() => SceneManager._scene._fq.help.openness === 0);
+    lockedProbes.push({ branch: label, ...probe });
+  }
   if (fin.menuActive && fin.layout.portrait && !shots.menu) { shots.menu = true; await shot(`${label}-layout-choices-portrait`); }
   await shot(`${label}-choices-final`);
   return s;
@@ -221,6 +243,8 @@ const m = checks.motion;
 // portraits enter with the slide (none with reduced motion); breathing stays within 1.000-1.006 (exactly 1 when reduced)
 checks.motionOk = !layoutLog.withPortrait || (m.entered > 0 && m.slides.every((x) => x === (m.reduced ? 0 : 24))
   && (!m.breath || (m.reduced ? m.breath[0] === 1 && m.breath[1] === 1 : m.breath[0] >= 0.9999 && m.breath[1] <= 1.0061)));
+checks.lockedChoices = lockedProbes;
+checks.lockedOk = lockedProbes.every((p) => p.open && !p.enabled && p.closedAfter && p.text === 'Not recorded in this demo. Run live mode to generate it.' && p.rect[2] <= Math.floor(816 * 0.45) && p.choices[2] <= Math.floor(816 * 0.45));
 checks.nameTab = layoutLog.nameTab || { speakerPages: 0, narrationPages: 0, mismatches: [] };
 // a speaker page must have been seen with its tab (fixture and recorded scenes all have speakers)
 checks.nameTabOk = checks.nameTab.speakerPages > 0 && checks.nameTab.mismatches.length === 0;
@@ -228,6 +252,6 @@ report.checks = checks;
 writeFileSync(`${out}/${prefix}report.json`, JSON.stringify(report, null, 1));
 console.log(JSON.stringify(checks, null, 1));
 await browser.close();
-const pass = writerShown === writerExpected && checks.nameTabOk && checks.motionOk && checks.noBox && checks.leanLayout && checks.lastPageHeldWithMenu && layoutLog.violations.length === 0 && layoutCheckDetectsOverlap !== false && checks.writingIndicatorBeforeFirstChunk && checks.menuOpenedWhileStreaming && checks.pickRoundTrip && errors.length === 0;
+const pass = writerShown === writerExpected && checks.nameTabOk && checks.motionOk && checks.lockedOk && checks.noBox && checks.leanLayout && checks.lastPageHeldWithMenu && layoutLog.violations.length === 0 && layoutCheckDetectsOverlap !== false && checks.writingIndicatorBeforeFirstChunk && checks.menuOpenedWhileStreaming && checks.pickRoundTrip && errors.length === 0;
 console.log(pass ? 'E2E PASS' : 'E2E FAIL');
 process.exit(pass ? 0 : 1);

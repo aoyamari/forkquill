@@ -18,8 +18,8 @@ be exported as ordinary RPG Maker MV events.
 |---|---|---|
 | `Scene(title, beats, background?)` (root) | Picture #1. It is requested as soon as the root line parses, shows a placeholder, then fades in | Show Picture (231) + comment |
 | `Narration(text)` | Window_Message pages | Show Text (101/401) |
-| `Speaker(name, line, portrait?)` | Window_Message with the name in colour 6, plus the cut-out portrait as Picture #2 (no usable cut-out: no portrait, text only) | Show Picture (or Erase Picture) + Show Text |
-| `ChoiceMenu(prompt, choices)` | The prompt is the last message page (skipped if the scene already ends with it) and stays on screen while you choose. The native command window opens when the **first Choice label parses**, stays dimmed with a "still writing..." row, and becomes active when the stream ends | Show Text (the prompt) + Show Choices (102/402/404) |
+| `Speaker(name, line, portrait?)` | Window_Message with the name in a small tab above its left edge, plus the cut-out portrait as Picture #2: it fades in sliding 24 px from the right (250 ms), fades out when the speaker changes, and breathes very slightly while shown (no usable cut-out: no portrait, text only) | Show Picture + Move Picture (fade/slide in, fade out) + Show Text (name line + 3 lines) |
+| `ChoiceMenu(prompt, choices)` | The prompt is the last message page (skipped if the scene already ends with it) and stays on screen while you choose. The native command window opens when the **first Choice label parses**, stays dimmed with a "still writing..." row, and becomes active when the stream ends. In the recorded demo a choice whose branch was never recorded is dimmed with a lock icon; with the cursor on it a help line says "Not recorded in this demo. Run live mode to generate it." | Show Text (the prompt) + Show Choices (102/402/404) |
 | `Choice(label, @ToAssistant(msg, {flag}))` | Variable 1 = choice index, variable 2 = depth, switch named `flag` ON, next scene streams | Control Variables (122) + Control Switches (121) + nested scene |
 | unknown component, e.g. `Poll(...)` | Red `[Not supported here: Poll]` line in reading order | skipped |
 
@@ -34,7 +34,11 @@ Layout (816x624, `game/js/plugins/ForkquillLayout.js`, also shipped with the MV 
   with the ▼ arrow;
 - choice list on the left, directly above the message window, only as wide as the longest choice
   (at most 45 % of the screen) and as high as the number of choices;
-- portrait on the right, with its face above the message window.
+- name tab (20 px text, 38 px high) on top of the message window's left edge for speaker pages; the
+  choice list sits on the tab while it is shown;
+- portrait on the right, with its face above the message window. Motion respects
+  `prefers-reduced-motion` and `?reducedMotion=1` (opacity fades only, no slide, no breathing).
+  The MV export has the slide/fade (Move Picture) but no breathing and no reduced-motion switch.
 
 With the demo's choices on screen, windows cover 27-29 % of the screen, down from 60-63 % with the
 earlier separate prompt window and 4-line message window. The e2e test checks every window against the
