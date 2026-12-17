@@ -155,7 +155,7 @@ async function playBranch(label) {
     await page.waitForFunction(() => SceneManager._scene._fq.help.openness === 255, null, { timeout: 3000 }).catch(() => {});
     const ls = await state(); noteLayout(ls, `${label}-locked`);
     const probe = await page.evaluate(() => { const sc = SceneManager._scene, c = sc._fq.choices, h = sc._fq.help, it = c._fqItems[c.index()];
-      return { label: it && it.label, enabled: it && it.enabled, text: h.text(), open: h.openness === 255, rect: [h.x, h.y, h.width, h.height], font: h.standardFontSize(), choices: [c.x, c.y, c.width, c.height] }; });
+      return { label: it && it.label, locked: !!(it && it.locked), enabled: it && it.enabled, text: h.text(), open: h.openness === 255, rect: [h.x, h.y, h.width, h.height], font: h.standardFontSize(), choices: [c.x, c.y, c.width, c.height] }; });
     await shot(`${label}-locked-choice`);
     await page.evaluate((i) => SceneManager._scene._fq.choices.select(i), locked.back);
     await page.waitForFunction(() => SceneManager._scene._fq.help.openness === 0, null, { timeout: 3000 }).catch(() => {});
@@ -244,7 +244,8 @@ const m = checks.motion;
 checks.motionOk = !layoutLog.withPortrait || (m.entered > 0 && m.slides.every((x) => x === (m.reduced ? 0 : 24))
   && (!m.breath || (m.reduced ? m.breath[0] === 1 && m.breath[1] === 1 : m.breath[0] >= 0.9999 && m.breath[1] <= 1.0061)));
 checks.lockedChoices = lockedProbes;
-checks.lockedOk = lockedProbes.every((p) => p.open && !p.enabled && p.closedAfter && p.text === 'Not recorded in this demo. Run live mode to generate it.' && p.rect[2] <= Math.floor(816 * 0.45) && p.choices[2] <= Math.floor(816 * 0.45));
+// a locked choice can be picked (OK switches to live mode and generates it): selectable, dimmed, padlock
+checks.lockedOk = lockedProbes.every((p) => p.open && p.locked && p.enabled && p.closedAfter && p.text === 'Not recorded in this demo. Press OK to generate it live.' && p.rect[2] <= Math.floor(816 * 0.45) && p.choices[2] <= Math.floor(816 * 0.45));
 checks.nameTab = layoutLog.nameTab || { speakerPages: 0, narrationPages: 0, mismatches: [] };
 // a speaker page must have been seen with its tab (fixture and recorded scenes all have speakers)
 checks.nameTabOk = checks.nameTab.speakerPages > 0 && checks.nameTab.mismatches.length === 0;

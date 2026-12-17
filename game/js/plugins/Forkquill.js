@@ -245,13 +245,101 @@
   Director.prototype.liveFallback = function (reason, message) {
     this.mark('live-fallback', { reason: reason });
     this.mode = 'recorded'; this.staticLive = false; this.liveOff = liveOffText(reason);
+    if (this._recIndex) { this.assetIndex = this._recIndex; this._recIndex = null; }
+    setUrlMode('recorded');
+    this.backToRecorded('Live mode stopped: ' + message + ' Back to the recorded demo.');
+  };
+  // Replay the last scene of this path that is in the recorded demo (the open menu and the held page of
+  // the scene on screen are closed first).
+  Director.prototype.backToRecorded = function (message) {
     var self = this, keyOf = function () { return core().branchKey({ premise: self.story.premise, cast: self.story.cast, path: self.path }); };
     while (this.path.length && !(this.recordedKeys && this.recordedKeys.has(keyOf()))) { this.path.pop(); this.summaries.pop(); }
     this.depth = this.path.length;
     $gameVariables.setValue(VAR_DEPTH, this.depth);
+    var mw = SceneManager._scene && SceneManager._scene._messageWindow;
+    if (mw) { mw._fqHold = false; if (mw.isOpen()) mw.terminateMessage(); }
+    $gameMessage.clear();
+    var w = fqWindows(); if (w.choices) w.choices.closeMenu();
+    this.portraitOwner = null; Portrait.hide();
     this.request(null);
-    this.notice('Live mode stopped: ' + message + ' Back to the recorded demo.');
+    if (message) this.notice(message);
   };
+
+  // --- Recorded demo <-> live mode, without a page reload (status bar button, L key, OK on a locked
+  // choice). Live mode needs a live endpoint: the static site's serverless function (static.json "live")
+  // or the local server. On the static site the status endpoint is asked first: a cap or an error keeps
+  // the recorded demo running, with a notice and the reason in the status bar.
+  Director.prototype.canGoLive = function () {
+    if (this.mode !== 'recorded' && this.mode !== 'live') return false;
+    var st = Forkquill.staticInfo;
+    return st ? !!st.live : !!this.serverUp;
+  };
+  Director.prototype.toggleLive = function () {
+    if (!this.canGoLive() || this.switching) return Promise.resolve(false);
+    return this.setLive(this.mode !== 'live');
+  };
+  // the scene on screen keeps playing; only its label and the menu's locks change
+  Director.prototype.relabel = function () {
+    if (!/^recorded:/.test(this.source)) return;
+    this.sourceLabel = this.sourceLabel.replace(/^RECORDED (real stream|branch|\(saved branch\)) · /,
+      this.mode === 'live' ? (this.staticLive ? 'RECORDED branch · ' : 'RECORDED (saved branch) · ') : 'RECORDED real stream · ');
+  };
+  Director.prototype.refreshMenu = function () {
+    var w = fqWindows().choices;
+    if (this.menuShown && w && w.isOpen()) w.refreshFrom(this);
+  };
+  Director.prototype.setLive = function (on) {
+    var self = this;
+    if (on === (this.mode === 'live')) return Promise.resolve(true);
+    if (!on) {
+      this.mark('mode-switch', { to: 'recorded' });
+      this.mode = 'recorded'; this.staticLive = false; this.liveOff = null;
+      if (this._recIndex) { this.assetIndex = this._recIndex; this._recIndex = null; }
+      setUrlMode('recorded');
+      // a scene that is not in the recorded demo (generated live, or still streaming) goes back to the
+      // last recorded scene of the path
+      if (this.recordedKeys && this.recordedKeys.has(this.branchKey)) { this.relabel(); this.refreshMenu(); }
+      else this.backToRecorded('Back to the recorded demo.');
+      return Promise.resolve(true);
+    }
+    var st = Forkquill.staticInfo;
+    this.switching = true;
+    var ask = st ? (st.live ? getJSON(st.live.status) : Promise.resolve({ live: false, message: 'this build has no live endpoint.' }))
+      : Promise.resolve(this.serverUp ? { live: true, local: true } : { live: false, message: 'no live server.' });
+    return ask.catch(function () { return { live: false, reason: 'network', message: 'the live endpoint did not answer.' }; }).then(function (s) {
+      self.switching = false;
+      if (!s.live) {
+        self.liveOff = liveOffText(s.reason);
+        self.mark('live-refused', { reason: s.reason || null });
+        self.notice('Live mode is not available: ' + (s.message || 'no live endpoint.') + ' Staying in the recorded demo.');
+        return false;
+      }
+      self.mode = 'live'; self.liveOff = null;
+      if (s.local) { self.staticLive = false; self._recIndex = self.assetIndex; self.assetIndex = null; }
+      else { self.staticLive = true; self.live = { left: s.remainingToday, cap: s.limits.dailyGenerations }; }
+      setUrlMode('live');
+      self.relabel(); self.refreshMenu();
+      self.mark('mode-switch', { to: 'live', left: self.live ? self.live.left : null });
+      return true;
+    });
+  };
+  // OK on a locked choice: switch to live mode, then generate exactly that branch.
+  Director.prototype.pickLocked = function (label) {
+    var self = this;
+    this.mark('locked-pick', { label: label });
+    return this.setLive(true).then(function (ok) {
+      var n = self.labels.indexOf(label);
+      if (ok && n >= 0 && self.done) self.onPick(n);
+      return ok;
+    });
+  };
+  function setUrlMode(mode) {
+    try {
+      var u = new URL(location.href);
+      if (mode === 'live') u.searchParams.set('mode', 'live'); else u.searchParams.delete('mode');
+      history.replaceState(null, '', u.toString());
+    } catch (e) { /* no history API (file://): the switch still works */ }
+  }
   // Status bar tag: live scenes left today while live mode is on, or why it is off.
   Director.prototype.liveTag = function () {
     if (this.staticLive && this.live) return this.live.left + '/' + this.live.cap + ' live scenes left today';
@@ -688,11 +776,11 @@
     (this._fqItems || []).forEach(function (it) { this.addCommand(it.label, 'fq', it.enabled, it); }, this);
   };
   // A choice whose branch is not in the recorded demo is locked: dimmed, with a small lock icon, and a
-  // one-line help window says why when the cursor is on it.
+  // one-line help window says what OK does when the cursor is on it (switch to live mode, generate it).
   Window_FQChoices.prototype.items = function (d) {
     var items = d.labels.map(function (l) {
       var rec = d.choiceRecorded(l);
-      return { label: l, locked: !rec, enabled: d.done && rec, raw: l };
+      return { label: l, locked: !rec, enabled: d.done, raw: l };
     });
     if (!d.done) items.push({ label: 'still writing...', locked: false, enabled: false, raw: null });
     return items;
@@ -733,7 +821,7 @@
   Window_FQChoices.prototype.drawItem = function (index) {
     var rect = this.itemRectForText(index), it = this._fqItems[index];
     this.resetTextColor();
-    this.changePaintOpacity(this.isCommandEnabled(index));
+    this.changePaintOpacity(this.isCommandEnabled(index) && !(it && it.locked));
     var lw = it && it.locked ? LOCK_W + LOCK_GAP : 0;
     this.drawText(this.commandName(index), rect.x, rect.y, rect.width - lw, 'left');
     if (lw) this.drawLock(rect.x + rect.width - LOCK_W, rect.y + Math.floor((this.lineHeight() - 16) / 2));
@@ -744,7 +832,9 @@
     this._fqItems = this.items(d);
     this.layout();
     this.refresh();
-    var first = this._fqItems.findIndex(function (it) { return it.enabled; });
+    // the cursor starts on a recorded choice (a locked one would cost a live scene on a careless OK)
+    var first = this._fqItems.findIndex(function (it) { return it.enabled && !it.locked; });
+    if (first < 0) first = this._fqItems.findIndex(function (it) { return it.enabled; });
     this.select(idx >= 0 && this._fqItems[idx] && this._fqItems[idx].enabled ? idx : Math.max(0, first));
   };
   Window_FQChoices.prototype.openFor = function (d) {
@@ -755,7 +845,7 @@
     var wasLive = this._live;
     this._live = !d.done;
     if (wasLive && !this._live) this.refreshFrom(d);
-    var canPick = d.done && d.narrationDone();
+    var canPick = d.done && d.narrationDone() && !d.switching;
     if (canPick && !this.active) { this.activate(); d.mark('menu-active', {}); }
     if (!canPick && this.active) this.deactivate();
     this.contentsOpacity = canPick ? 255 : 160;
@@ -774,7 +864,7 @@
   };
   Window_FQChoices.prototype.processOk = function () { if (this._fqArmed) Window_Command.prototype.processOk.call(this); };
   Window_FQChoices.prototype.closeMenu = function () { this.deactivate(); this.close(); this._fqItems = []; };
-  var HELP_LOCKED = 'Not recorded in this demo. Run live mode to generate it.';
+  var HELP_LOCKED = 'Not recorded in this demo. Press OK to generate it live.';
 
   // One-line help above the choice list, shown while the cursor is on a locked choice. Same left edge,
   // at most 45% of the screen wide: the text shrinks from 14 px down to 11 px until it fits.
@@ -811,8 +901,9 @@
   Window_FQChoices.prototype.onFqOk = function () {
     var it = this._fqItems[this.index()];
     if (!it || !it.enabled) { this.activate(); return; }
+    if (it.locked) { this.deactivate(); $fq.pickLocked(it.raw); return; }
     var n = $fq.labels.indexOf(it.raw);
-    $fq.onPick(n);
+    if (n >= 0) $fq.onPick(n);
   };
 
   // Status bar: one 14 px line, semi-transparent: mode + model + live counters on the left, the Monid
@@ -847,19 +938,57 @@
     return [[label, credit], [l1, credit], [l1, c1], [l2, c1], [l2, c2], [l3, c2], [l4, c2]].map(function (p) { return [t(p[0]) + counts, p[1]]; })
       .concat([[t(l4), c2], [t(l4), 'Art: Monid']]);
   };
+  // Mode button at the right end: "▶ Try LIVE" in the recorded demo, "◀ Recorded demo" in live mode
+  // (only where a live endpoint exists). Click it or press L; the switch needs no page reload.
+  var BTN_PAD = 7, BTN_ARROW = 7, BTN_GAP = 5;
+  Window_FQStatus.prototype.buttonText = function (d) {
+    if (!d.canGoLive || !d.canGoLive()) return '';
+    if (d.switching) return 'Checking live...';
+    return d.mode === 'live' ? 'Recorded demo' : 'Try LIVE';
+  };
+  Window_FQStatus.prototype.drawButton = function (label, x, w, toLive) {
+    var h = this.lineHeight(), ctx = this.contents.context, color = this.textColor(toLive ? 3 : 14);
+    ctx.save();
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.55)'; ctx.strokeStyle = color; ctx.lineWidth = 1.5;
+    var r = 6, x0 = x + 0.75, y0 = 0.75, x1 = x + w - 0.75, y1 = h - 0.75;
+    ctx.beginPath();
+    ctx.moveTo(x0 + r, y0); ctx.lineTo(x1 - r, y0); ctx.arcTo(x1, y0, x1, y0 + r, r); ctx.lineTo(x1, y1 - r); ctx.arcTo(x1, y1, x1 - r, y1, r);
+    ctx.lineTo(x0 + r, y1); ctx.arcTo(x0, y1, x0, y1 - r, r); ctx.lineTo(x0, y0 + r); ctx.arcTo(x0, y0, x0 + r, y0, r); ctx.closePath();
+    ctx.fill(); ctx.stroke();
+    var ax = x + BTN_PAD, cy = h / 2;
+    ctx.fillStyle = color; ctx.beginPath();
+    if (toLive) { ctx.moveTo(ax, cy - 5); ctx.lineTo(ax + BTN_ARROW, cy); ctx.lineTo(ax, cy + 5); }
+    else { ctx.moveTo(ax + BTN_ARROW, cy - 5); ctx.lineTo(ax, cy); ctx.lineTo(ax + BTN_ARROW, cy + 5); }
+    ctx.closePath(); ctx.fill();
+    ctx.restore();
+    this.contents._setDirty();
+    this.changeTextColor(color);
+    this.drawText(label, ax + BTN_ARROW + BTN_GAP, 0, w - BTN_PAD - BTN_ARROW - BTN_GAP, 'left');
+    this._btnRect = { x: this.x + this.padding + x, y: this.y, w: w, h: this.height };
+  };
+  Window_FQStatus.prototype.hitButton = function (x, y) {
+    var r = this._btnRect;
+    return !!(r && this._button && x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h);
+  };
   Window_FQStatus.prototype.update = function () {
     Window_Base.prototype.update.call(this);
     var d = window.$fq;
     if (!d) return;
-    var t = this.texts(d), key = t[0][0] + t[0][1];
+    if (TouchInput.isTriggered() && this.hitButton(TouchInput.x, TouchInput.y)) { d.mark('live-button', { mode: d.mode }); d.toggleLive(); }
+    var btn = this.buttonText(d), toLive = d.mode !== 'live';
+    var t = this.texts(d), key = t[0][0] + t[0][1] + '|' + btn;
     if (key === this._text) return;
     this._text = key;
     this.contents.clear();
     this.resetFontSettings();
-    var W = this.contentsWidth(), gap = 16, pick = t[t.length - 1];
+    var gap = 16, bw = btn ? Math.ceil(this.textWidth(btn)) + BTN_PAD * 2 + BTN_ARROW + BTN_GAP : 0;
+    var W = this.contentsWidth() - (bw ? bw + 10 : 0), pick = t[t.length - 1];
     for (var i = 0; i < t.length; i++) if (this.textWidth(t[i][0]) + gap + this.textWidth(t[i][1]) <= W) { pick = t[i]; break; }
     var left = pick[0], credit = pick[1];
-    this._shown = left + '  ||  ' + credit; // what is on screen (tests read it)
+    this._button = btn ? (toLive ? '▶ ' : '◀ ') + btn : '';
+    this._shown = left + '  ||  ' + credit + (btn ? '  ||  ' + this._button : ''); // what is on screen (tests read it)
+    if (btn) this.drawButton(btn, W + 10, bw, toLive); else this._btnRect = null;
+    this.resetFontSettings();
     var cw = Math.min(this.textWidth(credit), W / 2);
     var badge = /^LIVE/.test(left) ? 3 : /^RECORDED/.test(left) ? 14 : 2;
     this.changeTextColor(this.textColor(badge));
@@ -894,8 +1023,10 @@
   var _WM_terminate = Window_Message.prototype.terminateMessage;
   Window_Message.prototype.terminateMessage = function () { this._fqHold = false; _WM_terminate.call(this); };
   var _WM_isTriggered = Window_Message.prototype.isTriggered;
+  // a click on the status bar (the mode button) is not an OK for the message window
+  function barTouch() { var b = fqWindows().status; return !!(b && TouchInput.y < b.y + b.height); }
   Window_Message.prototype.isTriggered = function () {
-    if (_WM_isTriggered.call(this)) return true;
+    if (barTouch() ? Input.isRepeated('ok') || Input.isRepeated('cancel') : _WM_isTriggered.call(this)) return true;
     var d = window.$fq;
     if (this.pause && d && d.streaming && this._fqPauseFrames >= AUTO_FRAMES) { d.mark('auto-advance', {}); return true; }
     return false;
@@ -931,8 +1062,11 @@
   };
 
   var _Scene_Map_update = Scene_Map.prototype.update;
+  Input.keyMapper[76] = 'fqLive'; // L: recorded demo <-> live mode
   Scene_Map.prototype.update = function () {
     _Scene_Map_update.call(this);
+    var typing = /^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement && document.activeElement.tagName) || '');
+    if (window.$fq && !typing && Input.isTriggered('fqLive')) { window.$fq.mark('live-key', { mode: window.$fq.mode }); window.$fq.toggleLive(); }
     if (window.$fq) window.$fq.update();
     Portrait.update();
   };

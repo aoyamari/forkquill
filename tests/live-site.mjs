@@ -1,8 +1,9 @@
 // Headless check of the deployed site (static demo + live functions), run against the real URL.
-//  A. recorded demo (/): the opening plays through to its choice; on the next scene the cursor goes onto a
-//     locked (unrecorded) choice and the help line must show.
-//  B. live mode (/?mode=live): the two recorded scenes replay, then ONE unrecorded branch is generated live
-//     (exactly one POST /api/scene). Reports TTFB, chars, chunks; /api/live-status before and after.
+//  A. recorded demo (/): the opening plays through to its choice; "▶ Try LIVE" (mouse) switches to live mode
+//     and L switches back, with no page reload and no generation (only the status endpoint is asked).
+//  B. on the next recorded scene the cursor goes onto a locked (unrecorded) choice: the help line says OK
+//     generates it; OK switches to live mode and generates exactly that branch (one POST /api/scene).
+//     Reports TTFB, chars, chunks; /api/live-status before and after.
 //  C. secret check: every file of dist/ is downloaded from the site, plus the API responses (headers and
 //     bodies), and searched for the key's prefix pattern. The pattern is derived in memory from the key file
 //     named by KEY_ENV_FILE (KEY_NAME, default THESYS_API_KEY); neither the key nor the pattern is printed.
@@ -70,55 +71,64 @@ async function pick(page, i, depth) {
 }
 const brief = (s) => s && { mode: s.mode, depth: s.depth, source: s.source, title: s.title, labels: s.labels, locked: s.locked, bar: s.bar };
 
-// ---- A. recorded demo ----
+// ---- A + B. recorded demo, mode toggle (no reload), then OK on a locked choice generates it live ----
+report.status.before = await getStatus('before');
 {
-  const { page, errors, api } = await newPage('recorded');
+  const { page, errors, api } = await newPage('site');
+  const S = {};
+  const clickButton = async () => {
+    const p = await page.evaluate(() => { const r = SceneManager._scene._fq.status._btnRect, c = Graphics._canvas.getBoundingClientRect(), k = c.width / Graphics.width;
+      return r && { x: c.left + (r.x + r.w / 2) * k, y: c.top + (r.y + r.h / 2) * k }; });
+    await page.mouse.click(p.x, p.y);
+  };
+  const waitMode = (m) => page.waitForFunction((m) => window.$fq.mode === m && !window.$fq.switching, m, { timeout: 15000 }).then(() => page.waitForTimeout(200));
+  const extra = () => page.evaluate(() => { const w = SceneManager._scene._fq, c = w.choices;
+    return { button: w.status._button, help: w.help.text(), cursor: c.active ? ((c._fqItems || [])[c.index()] || {}).label : null, url: location.search }; });
   await page.goto(`${base}/?t=${Date.now()}`);
   await page.waitForFunction(() => window.$fq && window.$fq.log.length > 0, null, { timeout: 30000 });
   const b1 = await play(page);
+  S.b1 = { ...brief(b1), ...(await extra()) };
   await page.screenshot({ path: `${out}/${prefix}recorded-choice.png` });
-  await pick(page, 1, 1);                                  // "Ask why the ice is singing" (recorded)
+  await clickButton(); await waitMode('live');                 // "▶ Try LIVE" (mouse): live mode, no reload
+  S.clickLive = { ...brief(await state(page)), ...(await extra()) };
+  await page.screenshot({ path: `${out}/${prefix}toggle-live.png` });
+  await page.keyboard.press('KeyL'); await waitMode('recorded'); // L: back to the recorded demo
+  S.keyRecorded = { ...brief(await state(page)), ...(await extra()) };
+  await pick(page, 1, 1);                                      // "Ask why the ice is singing" (recorded)
   const b2 = await play(page);
+  S.b2 = brief(b2);
   const li = b2.labels.indexOf('Demand he throw the letter away');
-  const back = await page.evaluate(() => SceneManager._scene._fq.choices.index());
-  for (let k = back; k < li; k++) { await page.keyboard.press('ArrowDown'); await page.waitForTimeout(120); }
+  const at = await page.evaluate(() => SceneManager._scene._fq.choices.index());
+  for (let k = at; k < li; k++) { await page.keyboard.press('ArrowDown'); await page.waitForTimeout(120); }
   await page.waitForFunction(() => SceneManager._scene._fq.help.openness === 255, null, { timeout: 4000 }).catch(() => {});
   const help = await page.evaluate(() => { const sc = SceneManager._scene, c = sc._fq.choices, h = sc._fq.help, it = c._fqItems[c.index()];
     return { cursorOn: it && it.label, locked: !!(it && it.locked), enabled: !!(it && it.enabled), text: h.text(), open: h.openness === 255 }; });
   await page.screenshot({ path: `${out}/${prefix}locked.png` });
-  report.recorded = { b1: brief(b1), b2: brief(b2), help, api, errors };
-  report.recorded.pass = b1.menuActive && b1.labels.length >= 2 && /^recorded:/.test(b1.source || '') && b2.depth === 1 && /^recorded:/.test(b2.source || '')
-    && li >= 0 && help.cursorOn === 'Demand he throw the letter away' && help.locked && !help.enabled && help.open
-    && help.text === 'Not recorded in this demo. Run live mode to generate it.' && !api.some((a) => a.path === '/api/scene') && errors.length === 0;
-  await page.close();
-}
-
-// ---- B. one live scene ----
-report.status.before = await getStatus('before');
-{
-  const { page, errors, api } = await newPage('live');
-  await page.goto(`${base}/?mode=live&t=${Date.now()}`);
-  await page.waitForFunction(() => window.$fq && window.$fq.log.length > 0, null, { timeout: 30000 });
-  const start = await state(page);
-  const b1 = await play(page);
-  await pick(page, 1, 1);
-  const b2 = await play(page);
-  const unrec = b2.labels.indexOf('Demand he throw the letter away');
-  await pick(page, unrec, 2);
+  await page.keyboard.down('Enter'); await page.waitForTimeout(60); await page.keyboard.up('Enter');   // OK on the locked choice
+  await page.waitForFunction(() => window.$fq.depth === 2 || window.$fq.log.some((e) => e.type === 'live-fallback' || e.type === 'live-refused'), null, { timeout: 20000 });
   let shot = false;
   const b3 = await play(page, 90000, async (s) => {
     if (!shot && s.portrait && s.labels.length) { shot = true; await page.waitForTimeout(400); await page.screenshot({ path: `${out}/${prefix}live-scene.png` }); }
   });
   if (!shot) await page.screenshot({ path: `${out}/${prefix}live-scene.png` });
   await page.screenshot({ path: `${out}/${prefix}live-choice.png` });
+  S.b3 = { ...brief(b3), ...(await extra()) };
   const timing = await page.evaluate(() => { const L = window.$fq.log, r = L.find((e) => e.type === 'request' && e.depth === 2), f = L.find((e) => e.type === 'first-chunk' && e.depth === 2), e = L.find((x) => x.type === 'stream-end' && x.depth === 2);
     return { ttfbMs: f && r ? f.t - r.t : null, streamMs: e && f ? e.t - f.t : null, chunks: e && e.chunks, chars: e && e.chars }; });
-  const fallbacks = await page.evaluate(() => window.$fq.log.filter((e) => e.type === 'live-fallback').map((e) => e.reason));
+  const path = await page.evaluate(() => window.$fq.path.slice());
+  const fallbacks = await page.evaluate(() => window.$fq.log.filter((e) => e.type === 'live-fallback' || e.type === 'live-refused').map((e) => e.reason));
+  const navigations = await page.evaluate(() => performance.getEntriesByType('navigation').length);
   const scenes = api.filter((a) => a.path === '/api/scene');
-  report.live = { start: brief(start), b1: brief(b1), b2: brief(b2), b3: brief(b3), timing, fallbacks, api, errors };
-  report.live.pass = start.staticLive && /^recorded:/.test(b1.source || '') && /^recorded:/.test(b2.source || '') && /^live:openui:/.test(b3.source || '')
-    && b3.depth === 2 && b3.menuActive && b3.labels.length >= 2 && scenes.length === 1 && scenes[0].status === 200 && fallbacks.length === 0
-    && /^LIVE.* · \d+\/\d+ live scenes left today/.test(b3.bar || '') && errors.length === 0;
+  report.recorded = { b1: S.b1, b2: S.b2, help, errors: errors.slice() };
+  report.recorded.pass = b1.menuActive && b1.labels.length >= 2 && /^recorded:/.test(b1.source || '') && S.b1.button === '▶ Try LIVE'
+    && b2.depth === 1 && /^recorded:/.test(b2.source || '') && li >= 0 && help.cursorOn === 'Demand he throw the letter away' && help.locked && help.enabled && help.open
+    && help.text === 'Not recorded in this demo. Press OK to generate it live.';
+  report.toggle = { clickLive: S.clickLive, keyRecorded: S.keyRecorded, navigations };
+  report.toggle.pass = S.clickLive.mode === 'live' && S.clickLive.button === '◀ Recorded demo' && /^RECORDED branch.* · \d+\/\d+ live scenes left today/.test(S.clickLive.bar || '')
+    && /mode=live/.test(S.clickLive.url) && S.keyRecorded.mode === 'recorded' && S.keyRecorded.button === '▶ Try LIVE' && !/mode=live/.test(S.keyRecorded.url) && navigations === 1;
+  report.live = { b3: S.b3, path, timing, fallbacks, api, errors };
+  report.live.pass = /^live:openui:/.test(b3.source || '') && b3.mode === 'live' && b3.depth === 2 && path[1] === 'Demand he throw the letter away' && b3.menuActive && b3.labels.length >= 2
+    && scenes.length === 1 && scenes[0].status === 200 && fallbacks.length === 0 && /^LIVE.* · \d+\/\d+ live scenes left today/.test(b3.bar || '') && errors.length === 0;
   await page.close();
 }
 await browser.close();
@@ -159,11 +169,12 @@ report.secrets = { ...report.secrets, distFiles: files.length, served: served.le
   patternDerived: !!pattern, patternHits: hits.length, hitIn: hits };
 report.secrets.pass = !!pattern && hits.length === 0 && missing.length === 0 && served.length === files.length;
 
-const pass = report.recorded.pass && report.live.pass && report.status.pass && report.secrets.pass;
+const pass = report.recorded.pass && report.toggle.pass && report.live.pass && report.status.pass && report.secrets.pass;
 writeFileSync(`${out}/${prefix}report.json`, JSON.stringify(report, null, 1));
 console.log(JSON.stringify({
-  recorded: { pass: report.recorded.pass, b1: report.recorded.b1, help: report.recorded.help, apiCalls: report.recorded.api.length },
-  live: { pass: report.live.pass, b3: report.live.b3, timing: report.live.timing, api: report.live.api, fallbacks: report.live.fallbacks },
+  recorded: { pass: report.recorded.pass, b1: report.recorded.b1, help: report.recorded.help },
+  toggle: report.toggle,
+  live: { pass: report.live.pass, b3: report.live.b3, path: report.live.path, timing: report.live.timing, api: report.live.api, fallbacks: report.live.fallbacks },
   status: report.status, secrets: report.secrets,
 }, null, 1));
 console.log(pass ? 'LIVE SITE PASS' : 'LIVE SITE FAIL');

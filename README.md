@@ -5,7 +5,7 @@ OpenUI Lang. The scene streams straight into native RPG Maker MV windows: messag
 window, pictures. Monid generates the backgrounds and character portraits. A story you play can
 be exported as ordinary RPG Maker MV events.
 
-**Play it:** https://forkquill.netlify.app (recorded demo) · https://forkquill.netlify.app/?mode=live (live mode)
+**Play it:** https://forkquill.netlify.app (recorded demo; click **▶ Try LIVE** in the status bar or press L for live mode)
 
 Live mode: up to 200 AI scenes/day, then falls back to the recorded demo.
 
@@ -23,7 +23,7 @@ Live mode: up to 200 AI scenes/day, then falls back to the recorded demo.
 | `Scene(title, beats, background?)` (root) | Picture #1. It is requested as soon as the root line parses, shows a placeholder, then fades in | Show Picture (231) + comment |
 | `Narration(text)` | Window_Message pages | Show Text (101/401) |
 | `Speaker(name, line, portrait?)` | Window_Message with the name in a small tab above its left edge, plus the cut-out portrait as Picture #2: it fades in sliding 24 px from the right (250 ms), fades out when the speaker changes, and breathes very slightly while shown (no usable cut-out: no portrait, text only) | Show Picture + Move Picture (fade/slide in, fade out) + Show Text (name line + 3 lines) |
-| `ChoiceMenu(prompt, choices)` | The prompt is the last message page (skipped if the scene already ends with it) and stays on screen while you choose. The native command window opens when the **first Choice label parses**, stays dimmed with a "still writing..." row, and becomes active when the stream ends. In the recorded demo a choice whose branch was never recorded is dimmed with a lock icon; with the cursor on it a help line says "Not recorded in this demo. Run live mode to generate it." | Show Text (the prompt) + Show Choices (102/402/404) |
+| `ChoiceMenu(prompt, choices)` | The prompt is the last message page (skipped if the scene already ends with it) and stays on screen while you choose. The native command window opens when the **first Choice label parses**, stays dimmed with a "still writing..." row, and becomes active when the stream ends. In the recorded demo a choice whose branch was never recorded is dimmed with a lock icon; with the cursor on it a help line says "Not recorded in this demo. Press OK to generate it live.", and OK does exactly that. | Show Text (the prompt) + Show Choices (102/402/404) |
 | `Choice(label, @ToAssistant(msg, {flag}))` | Variable 1 = choice index, variable 2 = depth, switch named `flag` ON, next scene streams | Control Variables (122) + Control Switches (121) + nested scene |
 | unknown component, e.g. `Poll(...)` | Red `[Not supported here: Poll]` line in reading order | skipped |
 
@@ -87,8 +87,10 @@ The status bar always says which mode is running:
 
 Two Netlify Functions (`netlify/functions/`) put the local server's live mode on the static site:
 `POST /api/scene` streams a new scene from the free Gemini models through the OpenUI Gateway, and
-`GET /api/live-status` says whether live mode is available. Open the site with `?mode=live`: recorded
-branches still replay, unrecorded choices are generated live (art: the cached Monid picture of the same
+`GET /api/live-status` says whether live mode is available. Switch with the status bar button
+(**▶ Try LIVE** / **◀ Recorded demo**) or the L key, no page reload; OK on a locked choice switches to live mode
+and generates that branch; `?mode=live` starts in live mode. Recorded branches still replay, unrecorded
+choices are generated live (art: the cached Monid picture of the same
 character). Only the demo story can be generated (premise and cast come from the bundle). Limits: a
 per-IP burst limit at Netlify's edge (6 scenes a minute), 15 scenes per IP per day, 200 scenes and 900
 function seconds per day for everyone; a 429 or a rate-limited model sends the player back to the last
