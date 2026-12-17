@@ -2,7 +2,7 @@
 // local server's live mode (OpenUI Gateway, free Gemini models) and streams the OpenUI Lang text through.
 // Pure handler factory, no platform imports: (Request, {ip}) -> Response, with an injectable counter store
 // (Netlify Blobs in production, memory in tests), provider chain and clock. Guards, in order:
-//   kill switch (FORKQUILL_LIVE=off) -> key present -> request shape/size -> global daily cap (generations
+//   kill switch (FORKQUILL_LIVE=off, or {"live": false} under "config" in the store) -> key present -> request shape/size -> global daily cap (generations
 //   and function seconds) -> per-IP daily cap (IP hashed with the day, never stored raw) -> provider chain
 //   with a first-token deadline -> Rule Zero on the stream (every line must be an OpenUI Lang statement).
 // Every refusal is JSON with fallback: "recorded" and the header X-Fallback-Recorded: 1, so the client goes
@@ -69,10 +69,12 @@ export function createLive({ story, store, chain, env = process.env, now = () =>
     const d = day();
     const g = (await store.get(`day/${d}`)) || { gens: 0, computeMs: 0 };
     const i = (await store.get(ipKey(d, ip))) || { gens: 0 };
-    return { d, g, i };
+    const cfg = (await store.get('config')) || {};
+    return { d, g, i, cfg };
   }
   function blocked(u) {
-    if (env.FORKQUILL_LIVE === 'off') return ['live-off', 'live mode is switched off on this site.'];
+    // env changes only apply after a new deploy; the "config" entry in the store ({"live": false}) works at once
+    if (env.FORKQUILL_LIVE === 'off' || u.cfg.live === false) return ['live-off', 'live mode is switched off on this site.'];
     if (!providers().length) return ['no-key', 'no model key is set for live mode on this site.'];
     if (u.g.gens >= L.dailyGenerations) return ['daily-cap', `the daily limit of live scenes (${L.dailyGenerations}) is reached.`];
     if (u.g.computeMs >= L.dailyComputeSec * 1000) return ['compute-cap', 'the daily compute budget for live scenes is used up.'];

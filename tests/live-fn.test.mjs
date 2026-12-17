@@ -112,9 +112,12 @@ t('a stream that breaks halfway ends with "The model stopped mid-scene."', async
   assert.ok(text.length > 100 && text.length < MOCK_SCENE.length);
   assert.match(text, /fq_error = Narration\("The model stopped mid-scene\."\)\n$/);
 });
-t('kill switch and missing key: 503, live: false, fallback to recorded', async () => {
+t('kill switch (env, or the store\'s config entry at runtime) and missing key: 503, live: false, fallback to recorded', async () => {
   const off = await live({ env: { FORKQUILL_LIVE: 'off' } }).scene(post(pick), { ip: '192.0.2.70' });
   assert.equal(off.status, 503); assert.equal((await off.json()).reason, 'live-off');
+  const store = memoryStore(); await store.set('config', { live: false }); // runtime switch, no redeploy
+  const off2 = await live({ store }).scene(post(pick), { ip: '192.0.2.72' });
+  assert.equal(off2.status, 503); assert.equal((await off2.json()).reason, 'live-off');
   const nokey = createLive({ story: demo, store: memoryStore(), env: {}, chain: [] });
   assert.equal((await nokey.scene(post(pick), { ip: '192.0.2.71' })).status, 503);
   assert.equal((await (await nokey.status(new Request('http://x'), {})).json()).reason, 'no-key');
