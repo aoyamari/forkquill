@@ -5,6 +5,10 @@ OpenUI Lang. The scene streams straight into native RPG Maker MV windows: messag
 window, pictures. Monid generates the backgrounds and character portraits. A story you play can
 be exported as ordinary RPG Maker MV events.
 
+**Play it:** https://forkquill.netlify.app (recorded demo) · https://forkquill.netlify.app/?mode=live (live mode)
+
+Live mode: up to 200 AI scenes/day, then falls back to the recorded demo.
+
 - Renderer: the official `@openuidev/lang-core` streaming parser runs inside the MV runtime. Each
   statement turns into a native window as soon as it parses.
 - Rule Zero: the model's answer is always an OpenUI Lang scene, never chat text. Every recorded
@@ -89,7 +93,9 @@ character). Only the demo story can be generated (premise and cast come from the
 per-IP burst limit at Netlify's edge (6 scenes a minute), 15 scenes per IP per day, 200 scenes and 900
 function seconds per day for everyone; a 429 or a rate-limited model sends the player back to the last
 recorded scene of the path with a notice. Every line of the stream must be an OpenUI Lang statement.
-Environment variable: `THESYS_API_KEY` (required), `FORKQUILL_LIVE=off` switches it off.
+Environment variable: `THESYS_API_KEY` (required), `FORKQUILL_LIVE=off` switches it off;
+`FORKQUILL_LIVE_DAILY_CAP` (200), `FORKQUILL_LIVE_IP_CAP` (15) and `FORKQUILL_LIVE_COMPUTE_SEC` (900) set the caps.
+The status bar shows **LIVE** or **RECORDED** and how many live scenes are left today.
 Local check without Netlify: `npm run build:static && npm run serve:live-harness`
 (`LIVE_UPSTREAM=real` for the real models; the default is a SIMULATED upstream), then
 `node tests/live-fn.test.mjs` and `node tests/live-client.mjs live`.
@@ -195,17 +201,18 @@ npm run build:static   # dist/ = game + recorded streams + cached art
 npm run serve:static   # check it at http://127.0.0.1:4319
 ```
 
-`netlify.toml` publishes `dist/`. Generated art is not in git, so deploy the prebuilt folder
-(`netlify deploy --dir dist`).
+`netlify.toml` publishes `dist/`. Generated art is not in git, so deploy the prebuilt folder with the
+functions (`netlify deploy --prod --no-build --dir dist --functions netlify/functions`).
 
 Tests:
 
 ```
-npm test                         # unit + Monid cache + MV export (runs the export in MV headless)
+npm test                         # unit + Monid cache + MV export (runs the export in MV headless) + live functions
 node tests/lean-shots.mjs lean   # layout screenshots + window sizes / screen coverage (needs npm run serve)
 node tests/e2e.mjs fixture       # renderer e2e (needs npm run serve; FORKQUILL_MONID=off for no spend)
 node tests/e2e.mjs live          # same with a real model
 node tests/e2e.mjs recorded      # replay with original timing
+node tests/live-site.mjs https://forkquill.netlify.app   # deployed site: recorded play, locked help, ONE live scene, key-pattern scan (KEY_ENV_FILE)
 ```
 
 ## Generated art and licensing

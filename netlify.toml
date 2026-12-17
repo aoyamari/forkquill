@@ -1,9 +1,10 @@
 # Static Forkquill demo: deploy the prebuilt dist/ (npm run build:static). Generated art lives only in dist/,
 # never in git, so Netlify cannot rebuild it from the repo.
-# Branch live-fn adds two functions (netlify/functions): POST /api/scene streams a live scene from the free
-# Gemini models through the OpenUI Gateway, GET /api/live-status reports whether live mode is available.
-# They need THESYS_API_KEY in the site's environment (Functions scope). Without it, or with FORKQUILL_LIVE=off,
-# the site stays in recorded mode. See notes/LIVE.md.
+# Two functions (netlify/functions): POST /api/scene streams a live scene from the free Gemini models
+# through the OpenUI Gateway, GET /api/live-status reports whether live mode is available. They need
+# THESYS_API_KEY in the site's environment (the Free plan cannot scope it to Functions only). Without it, or
+# with FORKQUILL_LIVE=off, the site stays in recorded mode. Caps: FORKQUILL_LIVE_DAILY_CAP,
+# FORKQUILL_LIVE_IP_CAP, FORKQUILL_LIVE_COMPUTE_SEC (env vars, set on the site; not in this file).
 [build]
   publish = "dist"
   command = "echo 'deploy the prebuilt dist/ folder: npm run build:static && netlify deploy --dir dist'"
