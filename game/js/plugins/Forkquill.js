@@ -125,6 +125,7 @@
     this.assets = {};
     this.assetIndex = opts.assetIndex || null;      // static/recorded: assetKey -> {name, tool}
     this.recordedKeys = opts.recordedKeys || null;  // recorded: set of branch keys that exist
+    this.staticLive = !!opts.staticLive;            // live mode on the static site (serverless /api/scene)
     this.credit = '';
     this.depth = 0;
     this.lastPick = null;
@@ -210,6 +211,15 @@
         self.sourceLabel = parts[0] === 'fixture' ? 'SIMULATED fixture (not a model) · ' + parts.slice(1).join(':') : 'LIVE · ' + parts.slice(1).join(' ');
         var fb = res.headers.get('X-Fallback');
         if (fb) self.sourceLabel += ' (fallback after ' + fb + ')';
+        var left = res.headers.get('X-Live-Remaining');
+        if (left && self.staticLive) self.sourceLabel += ' · ' + left + ' left today';
+        // static site: a cap, a rate limit or no model answering sends the player back to the recorded demo
+        if (!res.ok && (self.staticLive || res.headers.get('X-Fallback-Recorded'))) {
+          return res.text().then(function (t) {
+            var j = {}; try { j = JSON.parse(t); } catch (e) { /* Netlify's own rate-limit page */ }
+            self.liveFallback(j.reason || (res.status === 429 ? 'rate-limited' : 'http-' + res.status), j.error || (res.status === 429 ? 'too many live scenes in a short time.' : 'the live endpoint answered HTTP ' + res.status + '.'));
+          });
+        }
         if (!res.ok) return res.text().then(function (t) { throw new Error('scene HTTP ' + res.status + ' ' + t.slice(0, 120)); });
         var reader = res.body.getReader(), dec = new TextDecoder();
         function pump() {
@@ -224,6 +234,23 @@
       .catch(function (e) { if (e.name !== 'AbortError') self.fail('Stream error: ' + e.message); });
   };
 
+  // Live mode on the static site is not available any more (daily cap, per-IP cap, rate limit, no model):
+  // go back to the last scene of this path that is in the recorded demo and replay it, with a notice.
+  Director.prototype.liveFallback = function (reason, message) {
+    this.mark('live-fallback', { reason: reason });
+    this.mode = 'recorded'; this.staticLive = false;
+    var self = this, keyOf = function () { return core().branchKey({ premise: self.story.premise, cast: self.story.cast, path: self.path }); };
+    while (this.path.length && !(this.recordedKeys && this.recordedKeys.has(keyOf()))) { this.path.pop(); this.summaries.pop(); }
+    this.depth = this.path.length;
+    $gameVariables.setValue(VAR_DEPTH, this.depth);
+    this.request(null);
+    this.notice('Live mode stopped: ' + message + ' Back to the recorded demo.');
+  };
+  Director.prototype.notice = function (msg) {
+    pages('', msg, 14).forEach(function (pg) { this.queue.push({ lines: pg }); }, this);
+    this.mark('notice', { message: msg });
+  };
+
   Director.prototype.fail = function (msg) {
     this.queue.push({ lines: pages('', msg, 2)[0] });
     this.streaming = false; this.done = true;
@@ -236,7 +263,8 @@
     this.result = this.parser.push(chunk, complete);
     if (complete) {
       this.streaming = false; this.done = true; this.mark('stream-end', {});
-      if (this.mode === 'live' && this.recordedKeys && /^live:/.test(this.source)) this.recordedKeys.add(this.branchKey);
+      // local live mode saves the stream as a recording; the static site keeps nothing
+      if (this.mode === 'live' && !this.staticLive && this.recordedKeys && /^live:/.test(this.source)) this.recordedKeys.add(this.branchKey);
     }
     this.sync();
   };
@@ -422,6 +450,8 @@
     var p;
     if (this.assetIndex) {
       var hit = this.assetIndex[k];
+      // live scenes on the static site describe new art; use cached Monid art of the same character
+      if (!hit && this.staticLive) hit = nearestAsset(this.assetIndex, kind, character);
       // a portrait that is not in the recorded set (or has no passing cut-out) is not shown at all
       p = Promise.resolve(hit && hit.name ? { name: hit.name, kind: kind, tool: hit.tool, mask: hit.mask || null, source: 'cache' }
         : kind === 'portrait' ? { name: null, kind: kind, source: 'none', reason: hit ? 'no passing cut-out' : 'not in recorded asset set' }
@@ -442,6 +472,20 @@
     }).catch(function (e) { self.mark('asset-error', { kind: kind, message: e.message }); });
     return holder;
   };
+
+  // The picture most used for this character (or background) in the recorded demo: the scenes' own art,
+  // not a stray older take. Ties go to the first key in sort order.
+  function nearestAsset(index, kind, character) {
+    var prefix = kind + '|' + (kind === 'portrait' ? character : '') + '|', count = {}, first = {};
+    Object.keys(index).sort().forEach(function (k) {
+      var e = index[k];
+      if (k.indexOf(prefix) !== 0 || !e || !e.name) return;
+      count[e.name] = (count[e.name] || 0) + 1;
+      if (!first[e.name]) first[e.name] = e;
+    });
+    var best = Object.keys(first).sort(function (a, b) { return count[b] - count[a]; })[0];
+    return best ? first[best] : null;
+  }
 
   function fitPicture(id, name, fit, fadeFrames) {
     var bmp = ImageManager.loadPicture(name);
@@ -872,23 +916,34 @@
   // Public API used by the writer panel and tests.
   window.Forkquill = Object.assign(window.Forkquill || {}, {
     Director: Director,
-    // A static build ships forkquill/static.json and has no server: skip the API probe there.
+    // A static build ships forkquill/static.json and has no server: skip the API probe there. With
+    // ?mode=live, a static build that lists a live endpoint (serverless function) is asked whether live
+    // generation is available; the answer stands in for the local server's /api/health.
     probe: function () {
-      return fetch('forkquill/static.json', { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : {}; }).then(function (j) { return j.mode === 'recorded'; }).catch(function () { return false; }).then(function (isStatic) {
-        if (isStatic) return null;
-        return fetch('api/health', { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; });
+      return fetch('forkquill/static.json', { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : {}; }).catch(function () { return {}; }).then(function (j) {
+        if (j.mode !== 'recorded') return fetch('api/health', { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; });
+        Forkquill.staticInfo = j;
+        if (query.get('mode') !== 'live') return null;
+        if (!j.live) { j.liveStatus = { live: false, message: 'this build has no live endpoint.' }; return null; }
+        return getJSON(j.live.status).then(function (st) {
+          j.liveStatus = st;
+          return st.live ? { mode: 'live', static: true, chain: st.models.map(function (m) { return 'openui:' + m; }), monid: false, tool: TOOL_CREDIT } : null;
+        }).catch(function (e) { j.liveStatus = { live: false, message: 'the live endpoint did not answer (' + e.message + ').' }; return null; });
       });
     },
     boot: function () {
       return Promise.all([Forkquill.probe(), getJSON('forkquill/demo.json').catch(function () { return { premise: '', cast: [] }; })]).then(function (r) {
-        var health = r[0], story = r[1];
+        var health = r[0], story = r[1], notice = null;
         var mode = query.get('mode') || (health ? 'live' : 'recorded');
-        // The writer panel (and its edge toggle) is a tool for live mode. In recorded/fixture mode it is
-        // hidden unless ?debug=1 or ?writer=1, so the public demo shows only the game.
-        var writer = !query.get('nowriter') && (mode === 'live' || query.get('debug') === '1' || query.get('writer') === '1');
+        var st = Forkquill.staticInfo;
+        if (st && mode === 'live' && !health) { mode = 'recorded'; notice = 'Live mode is not available: ' + ((st.liveStatus && st.liveStatus.message) || 'no live endpoint.') + ' Playing the recorded demo.'; }
+        var staticLive = !!(health && health.static);
+        // The writer panel (and its edge toggle) is a tool for local live mode. Elsewhere it is hidden
+        // unless ?debug=1 or ?writer=1, so the public demo shows only the game.
+        var writer = !query.get('nowriter') && ((mode === 'live' && !staticLive) || query.get('debug') === '1' || query.get('writer') === '1');
         if (window.ForkquillWriter && writer) window.ForkquillWriter.init(health, mode, story);
         if (query.get('autostart') === '0') return null;
-        return Forkquill.start({ mode: mode, serverUp: !!health, premise: story.premise, cast: story.cast });
+        return Forkquill.start({ mode: mode, serverUp: !!health, staticLive: staticLive, notice: notice, premise: story.premise, cast: story.cast });
       });
     },
     start: function (opts) {
@@ -897,7 +952,7 @@
         if (opts.mode === 'fixture') return {};
         var sk = core().storyKey(opts);
         return Promise.all([
-          opts.mode === 'recorded' ? getJSON('forkquill/assets.json').catch(function () { return {}; }) : null,
+          opts.mode === 'recorded' || opts.staticLive ? getJSON('forkquill/assets.json').catch(function () { return {}; }) : null,
           getJSON('forkquill/stories/' + sk + '.json').catch(function () { return { branches: {} }; }),
         ]).then(function (res) { return { assetIndex: res[0], recordedKeys: new Set(Object.keys(res[1].branches || {})) }; });
       }).then(function (extra) {
@@ -908,8 +963,9 @@
         $gameMessage.clear();
         var w = fqWindows(); if (w.choices) w.choices.closeMenu();
         $gameScreen.erasePicture(PIC_BG); Portrait.clear();
-        window.$fq = new Director({ mode: opts.mode, serverUp: opts.serverUp, premise: opts.premise, cast: opts.cast, assetIndex: extra.assetIndex, recordedKeys: extra.recordedKeys });
+        window.$fq = new Director({ mode: opts.mode, serverUp: opts.serverUp, staticLive: opts.staticLive, premise: opts.premise, cast: opts.cast, assetIndex: extra.assetIndex, recordedKeys: extra.recordedKeys });
         window.$fq.request(null);
+        if (opts.notice) window.$fq.notice(opts.notice);
         if (window.ForkquillWriter) window.ForkquillWriter.onStart(window.$fq);
         return window.$fq;
       });

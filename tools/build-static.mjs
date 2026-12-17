@@ -1,5 +1,8 @@
 // Static build for Netlify (or any static host): the MV game + recorded real model streams + cached art.
-// No keys, no functions, no server: the plugin finds no /api/health and plays in RECORDED mode.
+// No keys and no server: the plugin finds no /api/health and plays in RECORDED mode. static.json also
+// names the live endpoints of the optional serverless functions (netlify/functions, branch live-fn): with
+// ?mode=live the game asks api/live-status and, if live generation is available, streams new branches
+// from api/scene. Without the functions (or with the cap reached) it stays in RECORDED mode.
 // Usage: node tools/build-static.mjs [outDir=dist]
 import { readFileSync, writeFileSync, existsSync, mkdirSync, cpSync, rmSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -36,5 +39,5 @@ for (const [k, e] of Object.entries(index)) {
   pub[k] = { name: e.file, kind: e.kind, tool: e.tool, mask: e.mask || null };
 }
 writeFileSync(join(out, 'forkquill/assets.json'), JSON.stringify(pub));
-writeFileSync(join(out, 'forkquill/static.json'), JSON.stringify({ builtAt: new Date().toISOString(), mode: 'recorded' }));
+writeFileSync(join(out, 'forkquill/static.json'), JSON.stringify({ builtAt: new Date().toISOString(), mode: 'recorded', live: { status: 'api/live-status', scene: 'api/scene' } }));
 console.log(JSON.stringify({ out, stories: stories.length, recordings, pictures, pictureBytes: bytes }));

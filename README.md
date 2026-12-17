@@ -79,6 +79,21 @@ The status bar always says which mode is running:
   date. This is what the static site runs. It never pretends to be live.
 - **SIMULATED fixture**: hand-written scenes for tests only.
 
+## Live mode on the static site (branch `live-fn`, not deployed)
+
+Two Netlify Functions (`netlify/functions/`) put the local server's live mode on the static site:
+`POST /api/scene` streams a new scene from the free Gemini models through the OpenUI Gateway, and
+`GET /api/live-status` says whether live mode is available. Open the site with `?mode=live`: recorded
+branches still replay, unrecorded choices are generated live (art: the cached Monid picture of the same
+character). Only the demo story can be generated (premise and cast come from the bundle). Limits: a
+per-IP burst limit at Netlify's edge (6 scenes a minute), 30 scenes per IP per day, 200 scenes and 900
+function seconds per day for everyone; a 429 or a rate-limited model sends the player back to the last
+recorded scene of the path with a notice. Every line of the stream must be an OpenUI Lang statement.
+Environment variable: `THESYS_API_KEY` (required), `FORKQUILL_LIVE=off` switches it off.
+Local check without Netlify: `npm run build:static && npm run serve:live-harness`
+(`LIVE_UPSTREAM=real` for the real models; the default is a SIMULATED upstream), then
+`node tests/live-fn.test.mjs` and `node tests/live-client.mjs live`.
+
 ## Writer mode
 
 In live mode the writer panel sits next to the game. The recorded demo hides it; add `?writer=1`
